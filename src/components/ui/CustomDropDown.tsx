@@ -51,6 +51,8 @@ type Props = {
   menuWidth?: number;
   // Show full labels instead of truncating; the anchor grows to fit.
   wrapLabels?: boolean;
+  /** Shown when nothing is found (default: "No <label> found"). */
+  emptyText?: string;
 };
 
 const DropdownComponent = ({
@@ -73,6 +75,7 @@ const DropdownComponent = ({
   selectedLabelOverride,
   textSize = Size.xs,
   menuWidth,
+  emptyText,
   wrapLabels = false,
 }: Props) => {
   const [visible, setVisible] = useState(false);
@@ -201,7 +204,7 @@ const DropdownComponent = ({
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Text style={[styles.emptyText, { fontSize: textSize }]}>
-                  No {selectText} found
+                  {emptyText ?? `No ${selectText} found`}
                 </Text>
               </View>
             }

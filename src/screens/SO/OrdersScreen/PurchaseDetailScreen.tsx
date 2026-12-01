@@ -30,23 +30,6 @@ const PurchaseDetailScreen = ({ navigation, route }: Props) => {
         title="Purchase Order Detail"
         navigation={() => navigation.goBack()}
       />
-      {/* Header with Edit */}
-      {/* <View style={styles.header}> */}
-      {/* <Text style={styles.headerTitle}>Purchase Order Detail</Text> */}
-      {/* {data?.message?.data?.order_details?.status === 'Draft' && (
-          <TouchableOpacity
-            onPress={() =>
-              navigation.navigate(
-                'AddPurchaseScreen',
-                //   , {
-                //   orderId: data?.message?.data?.order_details?.order_id,
-                // }
-              )
-            }>
-            <Icon name="edit" size={24} color={Colors.primary} />
-          </TouchableOpacity>
-        )} */}
-      {/* </View> */}
       {isFetching ? (
         <ActivityIndicator size="large" />
       ) : (

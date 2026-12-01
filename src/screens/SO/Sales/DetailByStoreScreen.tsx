@@ -1,4 +1,3 @@
-import moment from 'moment';
 import {
   SafeAreaView,
   StyleSheet,
@@ -20,7 +19,6 @@ import {
   Store,
   ShoppingCart,
   Activity,
-  IndianRupee,
   Clock,
   CheckCircle,
   MapPin,
@@ -32,6 +30,7 @@ import {
 } from 'lucide-react-native';
 import { useGetAsmStoreDetailQuery } from '../../../features/base/base-api';
 import {formatINR} from '../../../utils/utils';
+import { asmPeriodLabel, readAsmPeriod, shortDate } from '../../../utils/asmPeriod';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -89,16 +88,12 @@ const TimeChip = ({ icon: Icon, label, value, color, bg }: any) => (
 // ─── Screen ───────────────────────────────────────────────────────────────────
 const DetailByStoreScreen = ({ navigation, route }: Props) => {
   const { store_id, employee_id } = route?.params ?? {};
-  const rawDate = route?.params?.date;
-  const date: string =
-    rawDate instanceof Date
-      ? moment(rawDate).format('YYYY-MM-DD')
-      : typeof rawDate === 'string'
-        ? rawDate
-        : moment().format('YYYY-MM-DD');
+  // Same dates as the dashboard (no store type: this is one store).
+  const period = readAsmPeriod(route?.params);
+  const { date, from_date, to_date, isRange } = period;
 
   const { data, isFetching, isError, refetch } = useGetAsmStoreDetailQuery(
-    { store_id, date, employee: employee_id },
+    { store_id, date, from_date, to_date, employee: employee_id },
     { skip: !store_id || !date, refetchOnMountOrArgChange: true },
   );
 
@@ -158,6 +153,15 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
             value={store.store_name}
             iconColor={C.purple}
             bgColor={C.purpleSoft}
+          />
+          <View style={styles.divider} />
+
+          <DetailRow
+            icon={Clock}
+            label={isRange ? 'Period' : 'Date'}
+            value={asmPeriodLabel(period)}
+            iconColor={C.textSub}
+            bgColor={'#F2F2F2'}
           />
           <View style={styles.divider} />
 
@@ -302,7 +306,10 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                 <View style={styles.orderMetaRow}>
                   <View style={styles.orderMetaItem}>
                     <Clock size={12} color={C.textMuted} strokeWidth={2} />
-                    <Text style={styles.orderMetaText}>{order.time}</Text>
+                    <Text style={styles.orderMetaText}>
+                      {isRange && order.date ? `${shortDate(order.date)}, ` : ''}
+                      {order.time}
+                    </Text>
                   </View>
                   <View style={styles.orderMetaItem}>
                     <ShoppingCart size={12} color={C.textMuted} strokeWidth={2} />
@@ -311,9 +318,8 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                     </Text>
                   </View>
                   <View style={styles.orderMetaItem}>
-                    <IndianRupee size={12} color={C.purple} strokeWidth={2} />
                     <Text style={[styles.orderMetaText, { color: C.purple, fontWeight: '700' }]}>
-                      {order.grand_total?.toLocaleString('en-IN')}
+                      {formatINR(order.grand_total)}
                     </Text>
                   </View>
                 </View>
@@ -337,7 +343,10 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                   </View>
                   <View>
                     <Text style={styles.visitEmpName}>{v.employee_name}</Text>
-                    <Text style={styles.visitEmpId}>{v.employee}</Text>
+                    <Text style={styles.visitEmpId}>
+                      {v.employee}
+                      {isRange && v.date ? `  ·  ${shortDate(v.date)}` : ''}
+                    </Text>
                   </View>
                 </View>
 

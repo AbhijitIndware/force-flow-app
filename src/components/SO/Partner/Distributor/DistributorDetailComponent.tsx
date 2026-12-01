@@ -1,6 +1,5 @@
 import React from 'react';
-import {View, Text, StyleSheet, TouchableOpacity} from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import {View, Text, StyleSheet} from 'react-native';
 
 import {Fonts} from '../../../../constants';
 import {DistributorDetails} from '../../../../types/baseType';
@@ -12,54 +11,59 @@ type Props = {
   navigation: any;
 };
 
-const DistributorDetailComponent = ({distributor, navigation}: Props) => {
+const isEmpty = (v: unknown) =>
+  v === undefined || v === null || String(v).trim() === '';
+
+/** A row only when it has a value. */
+const Row = ({label, value}: {label: string; value?: any}) =>
+  isEmpty(value) ? null : <InfoRow label={label} value={value} />;
+
+// Distributors are view-only in the app: the office adds and changes them.
+const DistributorDetailComponent = ({distributor: d}: Props) => {
+  const hasCreatedBy = [d.employee_name, d.reports_to_name, d.designation].some(
+    v => !isEmpty(v),
+  );
+
   return (
     <View style={styles.container}>
       {/* ---------- Header Card ---------- */}
       <View style={styles.headerCard}>
-        <Text style={styles.distributorName}>
-          {distributor.distributor_name}
-        </Text>
-
-        {distributor.can_edit && (
-          <TouchableOpacity
-            style={styles.editBtn}
-            onPress={() =>
-              navigation.navigate('AddDistributorScreen', {
-                distributorId: distributor.name,
-              })
-            }>
-            <Icon name="edit" size={20} color={Colors.white} />
-          </TouchableOpacity>
-        )}
+        <Text style={styles.distributorName}>{d.distributor_name}</Text>
       </View>
 
       <Section title="Basic Info" icon="business">
-        <InfoRow label="Name" value={distributor.distributor_name} />
-        <InfoRow label="Group" value={distributor.distributor_group} />
-        <InfoRow label="Distributor Code" value={distributor.distributor_code} />
-        <InfoRow label="SAP Code" value={distributor.distributor_sap_code} />
-        <InfoRow label="Mobile" value={distributor.mobile} />
-        <InfoRow label="Email" value={distributor.email} />
+        <Row label="Name" value={d.distributor_name} />
+        <Row label="SAP Code" value={d.distributor_sap_code} />
+        <Row label="System Code" value={d.distributor_code} />
+        <Row label="Status" value={d.status} />
+        <Row label="Group" value={d.distributor_group} />
+        <Row label="Contact Person" value={d.contact_person} />
+        <Row label="Mobile" value={d.mobile} />
+        <Row label="Email" value={d.email} />
+        <Row label="GST No." value={d.gst_no} />
       </Section>
 
       {/* -------- Location -------- */}
       <Section title="Location" icon="location-on">
-        <InfoRow label="Zone" value={distributor.zone} />
-        <InfoRow label="State" value={distributor.state} />
-        <InfoRow label="City" value={distributor.city} />
+        <Row label="Zone" value={d.zone} />
+        <Row label="State" value={d.state} />
+        <Row label="City" value={d.city} />
+        <Row label="Pin Code" value={d.pin_code} />
+        <Row label="Address" value={d.address} />
       </Section>
 
-      {/* -------- Assigned To (set by the server, read-only) -------- */}
-      <Section title="Assigned To" icon="person">
-        <InfoRow label="Employee" value={distributor.employee || undefined} />
-        <InfoRow label="Reports To" value={distributor.reports_to || undefined} />
-        <InfoRow label="Designation" value={distributor.designation || undefined} />
-      </Section>
+      {/* -------- Created By (empty for most old distributors) -------- */}
+      {hasCreatedBy && (
+        <Section title="Created By" icon="person">
+          <Row label="Name" value={d.employee_name} />
+          <Row label="Manager" value={d.reports_to_name} />
+          <Row label="Manager's Designation" value={d.designation} />
+        </Section>
+      )}
 
       {/* -------- Stores -------- */}
       <Section title="Stores" icon="store">
-        <InfoRow label="Stores" value={distributor.store_count} />
+        <InfoRow label="Stores" value={d.store_count ?? 0} />
       </Section>
     </View>
   );
@@ -88,11 +92,5 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 18,
     fontFamily: Fonts.medium,
-  },
-
-  editBtn: {
-    backgroundColor: Colors.primary,
-    padding: 10,
-    borderRadius: 8,
   },
 });

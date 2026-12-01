@@ -8,6 +8,8 @@ import { useGetAsmOrderStatusQuery } from '../../../features/base/base-api';
 import { SoAppStackParamList } from '../../../types/Navigation';
 import { StyleSheet } from 'react-native';
 import { AsmOrderStatus } from './AsmDashboardScreen';
+import { formatINR } from '../../../utils/utils';
+import { asmPeriodLabel, readAsmPeriod, shortDate } from '../../../utils/asmPeriod';
 
 type Props = NativeStackScreenProps<SoAppStackParamList, 'AllOrdersScreen'>;
 
@@ -15,23 +17,25 @@ const FILTERS = ['All', 'Pending', 'Approved'] as const;
 type Filter = (typeof FILTERS)[number];
 
 export const AllOrdersScreen: React.FC<Props> = ({ route, navigation }) => {
-    const { date, employee, from_date, to_date } = route.params;
+    const { employee } = route.params;
+    // Same dates and store type as the dashboard.
+    const period = readAsmPeriod(route.params);
+    const { date, from_date, to_date, store_type, isRange } = period;
     const [filter, setFilter] = useState<Filter>('All');
-
-    const isRange = from_date && to_date && from_date !== to_date;
 
     const { data, isLoading, isError } = useGetAsmOrderStatusQuery({
         employee,
-        ...(isRange
-            ? { from_date, to_date }
-            : { date }),
+        date,
+        from_date,
+        to_date,
+        store_type,
     });
     const orders = data?.message?.data ?? [];
     const filtered =
         filter === 'All' ? orders : orders.filter(o => o.workflow_state === filter);
 
     const pageTitle = isRange
-        ? `Orders · ${from_date} – ${to_date}`
+        ? `Orders · ${asmPeriodLabel(period)}`
         : date === moment().format('YYYY-MM-DD')
             ? "Today's Orders"
             : `Orders · ${date}`;
@@ -45,7 +49,11 @@ export const AllOrdersScreen: React.FC<Props> = ({ route, navigation }) => {
                 </TouchableOpacity>
                 <View>
                     <Text style={styles.pageTitle}>{pageTitle}</Text>
-                    <Text style={styles.pageSubtitle}> {orders.length} orders</Text>
+                    {/* Count of the chip chosen */}
+                    <Text style={styles.pageSubtitle}>
+                        {' '}
+                        {filtered.length} {filtered.length === 1 ? 'order' : 'orders'}
+                    </Text>
                 </View>
             </View>
 
@@ -75,7 +83,7 @@ export const AllOrdersScreen: React.FC<Props> = ({ route, navigation }) => {
                     renderItem={({ item, index }) => (
                         <TouchableOpacity
                             onPress={() => navigation.navigate('OrderDetailScreen', { order_id: item.order_id })}>
-                            <OrderCard order={item} index={index} navigation={navigation} />
+                            <OrderCard order={item} index={index} navigation={navigation} showDate={isRange} />
                         </TouchableOpacity>
                     )}
                     ListEmptyComponent={<Text style={styles.emptyText}>No orders</Text>}
@@ -88,17 +96,14 @@ export const AllOrdersScreen: React.FC<Props> = ({ route, navigation }) => {
 
 // ─── Orders ───────────────────────────────────────────────────────────────────
 interface OrderCardProps {
-    order: AsmOrderStatus;
+    order: AsmOrderStatus & { date?: string };
     index: number;
-    navigation: any
+    navigation: any;
+    /** The dates differ: show each order's date next to its time. */
+    showDate?: boolean;
 }
 
-const fmt = (n?: number): string => {
-    if (n === undefined || n === null) return '₹0';
-    return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-};
-
-const OrderCard: React.FC<OrderCardProps> = ({ order, index, navigation }) => {
+const OrderCard: React.FC<OrderCardProps> = ({ order, index, navigation, showDate }) => {
     const isPending = order.workflow_state === 'Pending';
     const stripeColor = isPending ? C.amber : C.green;
 
@@ -140,7 +145,10 @@ const OrderCard: React.FC<OrderCardProps> = ({ order, index, navigation }) => {
                 <View style={styles.orderMeta}>
                     <View style={styles.orderMetaItem}>
                         <Clock size={11} color={C.textMuted} strokeWidth={2} />
-                        <Text style={styles.orderMetaText}>{order.time}</Text>
+                        <Text style={styles.orderMetaText}>
+                            {showDate && order.date ? `${shortDate(order.date)}, ` : ''}
+                            {order.time}
+                        </Text>
                     </View>
                     <View style={styles.orderMetaItem}>
                         <Users size={11} color={C.textMuted} strokeWidth={2} />
@@ -154,7 +162,7 @@ const OrderCard: React.FC<OrderCardProps> = ({ order, index, navigation }) => {
 
                 {/* Footer: value + payment badge */}
                 <View style={styles.orderFooter}>
-                    <Text style={styles.orderValue}>{fmt(order.order_value)}</Text>
+                    <Text style={styles.orderValue}>{formatINR(order.order_value)}</Text>
                     {/* {order.payment ? (
                         <View style={styles.creditTag}>
                             <Text style={styles.creditTagText}>{order.payment}</Text>

@@ -5,8 +5,6 @@ import {
   AttendanceResponse,
   ICopyPjpRequest,
   IAddCheckIn,
-  IAddDistributorPayload,
-  IUpdateDistributorPayload,
   RDistributorDetails,
   IAddPjpPayload,
   IAddPurchaseOrder,
@@ -136,6 +134,21 @@ const LEAVE_API =
 // Lives in the salesforce_automation app on the server.
 const DIRECT_ATTENDANCE_API =
   '/method/salesforce_automation.mobile_app_apis.attendence.direct_attendance';
+
+// ASM dashboard detail calls: one date as `date`, two dates as from/to.
+// store_type only when chosen.
+type AsmPeriodParams = {
+  date?: string;
+  from_date?: string;
+  to_date?: string;
+  store_type?: string;
+};
+const asmPeriodParams = ({ date, from_date, to_date, store_type }: AsmPeriodParams) => ({
+  ...(from_date && to_date && from_date !== to_date
+    ? { from_date, to_date }
+    : { date: date ?? from_date }),
+  ...(store_type ? { store_type } : {}),
+});
 
 // Base api calling ---
 export const baseApi = createApi({
@@ -497,24 +510,7 @@ export const baseApi = createApi({
       invalidatesTags: ['PJP'],
     }),
 
-    //Partner
-    addDistributor: builder.mutation<any, IAddDistributorPayload>({
-      query: body => ({
-        url: '/method/salesforce_management.mobile_app_apis.dms_apis.distributor.create_distributor',
-        method: 'POST',
-        body,
-      }),
-      invalidatesTags: ['Distributor'],
-    }),
-    // The server also renames the distributor on its stores, hence 'Store'.
-    updateDistributor: builder.mutation<any, IUpdateDistributorPayload>({
-      query: body => ({
-        url: '/method/salesforce_management.mobile_app_apis.dms_apis.distributor.modify_distributor',
-        method: 'POST',
-        body,
-      }),
-      invalidatesTags: ['Distributor', 'Store'],
-    }),
+    //Partner (distributors are view-only in the app; the office adds them)
     getDistributorDetails: builder.query<RDistributorDetails, string>({
       query: distributor_id => ({
         url: `/method/salesforce_management.mobile_app_apis.master_data.master_data_pa.get_distributor_details`,
@@ -717,12 +713,18 @@ export const baseApi = createApi({
     }),
 
     //Sales
-    getSalesRepots: builder.query<RSalesReport, { view_type: string }>({
-      query: ({ view_type }) => ({
+    // from_date / to_date (YYYY-MM-DD) are sent for the Team tab only; without
+    // them the server uses the 1st of this month to today.
+    getSalesRepots: builder.query<
+      RSalesReport,
+      { view_type: string; from_date?: string; to_date?: string }
+    >({
+      query: ({ view_type, from_date, to_date }) => ({
         url: `/method/salesforce_management.mobile_app_apis.report_apis.report_apis.get_daily_secondary_report`,
         method: 'GET',
         params: {
           view_type: view_type,
+          ...(from_date && to_date ? { from_date, to_date } : {}),
         },
       }),
     }),
@@ -810,7 +812,6 @@ export const baseApi = createApi({
       AsmDashboardParams & {
         store_type?: string;
         zone?: string;
-        view_type?: string;
       }
     >({
       query: ({
@@ -818,7 +819,6 @@ export const baseApi = createApi({
         employee,
         store_type,
         zone,
-        view_type,
         from_date,
         to_date,
       }) => ({
@@ -831,7 +831,6 @@ export const baseApi = createApi({
           ...(to_date ? { to_date } : {}),
           ...(store_type ? { store_type } : {}),
           ...(zone ? { zone } : {}),
-          ...(view_type ? { view_type } : {}),
         },
       }),
     }),
@@ -1004,6 +1003,8 @@ export const baseApi = createApi({
           date: string;
           data: {
             order_id: string;
+            /** YYYY-MM-DD; shown next to the time when the dates differ. */
+            date?: string;
             time: string;
             salesperson: string;
             store: string;
@@ -1018,22 +1019,12 @@ export const baseApi = createApi({
           }[];
         };
       },
-      {
-        employee: string;
-        date?: string;
-        from_date?: string;
-        to_date?: string;
-      }
+      { employee: string } & AsmPeriodParams
     >({
-      query: ({ date, employee, from_date, to_date }) => ({
+      query: ({ employee, ...period }) => ({
         url: `/method/salesforce_management.api.asm_dashboard.api_get_order_status`,
         method: 'GET',
-        params: {
-          employee,
-          ...(from_date && to_date && from_date !== to_date
-            ? { from_date, to_date }
-            : { date: date ?? from_date }),
-        },
+        params: { employee, ...asmPeriodParams(period) },
       }),
     }),
 
@@ -1286,7 +1277,16 @@ export const baseApi = createApi({
             check_in_time: string | null;
             check_out_time: string | null;
           };
-          summary: { total_store: number; visited: number; pending: number };
+          is_range?: boolean | 0 | 1;
+          from_date?: string;
+          to_date?: string;
+          /** total_store counts planned stores only. */
+          summary: {
+            total_store: number;
+            visited: number;
+            pending: number;
+            unplanned?: number;
+          };
           orders_summary: {
             orders: number;
             draft: number;
@@ -1306,15 +1306,20 @@ export const baseApi = createApi({
             check_out_time: string | null;
             spent_time: string | null;
             pjp_store_time: string | null;
+            // Two dates: these instead of the check-in time.
+            planned_days?: number;
+            visited_days?: number;
+            last_visit?: string | null;
+            is_unplanned?: 0 | 1 | boolean;
           }[];
         };
       },
-      { employee: string; date: string }
+      { employee: string } & AsmPeriodParams
     >({
-      query: ({ employee, date }) => ({
+      query: ({ employee, ...period }) => ({
         url: `/method/salesforce_management.api.asm_dashboard.api_get_team_detail`,
         method: 'GET',
-        params: { employee, date },
+        params: { employee, ...asmPeriodParams(period) },
       }),
     }),
 
@@ -1324,6 +1329,9 @@ export const baseApi = createApi({
         message: {
           success: boolean;
           date: string;
+          is_range?: boolean | 0 | 1;
+          from_date?: string;
+          to_date?: string;
           store: {
             store_id: string;
             store_name: string;
@@ -1336,6 +1344,7 @@ export const baseApi = createApi({
             status: string;
           };
           visit_info: {
+            date?: string;
             employee: string;
             employee_name: string;
             check_in_time: string | null;
@@ -1345,6 +1354,7 @@ export const baseApi = createApi({
           }[];
           orders: {
             order_id: string;
+            date?: string;
             time: string;
             grand_total: number;
             total_qty: number;
@@ -1356,12 +1366,12 @@ export const baseApi = createApi({
           }[];
         };
       },
-      { store_id: string; date: string; employee?: string }
+      { store_id: string; employee?: string } & Omit<AsmPeriodParams, 'store_type'>
     >({
-      query: ({ store_id, date, employee }) => ({
+      query: ({ store_id, employee, ...period }) => ({
         url: `/method/salesforce_management.api.asm_dashboard.api_get_store_detail`,
         method: 'GET',
-        params: { store_id, date, employee },
+        params: { store_id, employee, ...asmPeriodParams(period) },
       }),
     }),
 
@@ -1371,6 +1381,9 @@ export const baseApi = createApi({
         message: {
           success: boolean;
           date: string;
+          is_range?: boolean | 0 | 1;
+          from_date?: string;
+          to_date?: string;
           employee: {
             employee_id: string;
             employee_name: string;
@@ -1396,6 +1409,7 @@ export const baseApi = createApi({
           stores_created: { created: number; successful: number };
           orders: {
             order_id: string;
+            date?: string;
             time: string;
             store: string;
             grand_total: number;
@@ -1405,6 +1419,7 @@ export const baseApi = createApi({
             docstatus: number;
           }[];
           visits: {
+            date?: string;
             store_id: string;
             store_name: string;
             store_type: string;
@@ -1415,12 +1430,12 @@ export const baseApi = createApi({
           }[];
         };
       },
-      { employee: string; date: string }
+      { employee: string } & AsmPeriodParams
     >({
-      query: ({ employee, date }) => ({
+      query: ({ employee, ...period }) => ({
         url: `/method/salesforce_management.api.asm_dashboard.api_get_user_detail`,
         method: 'GET',
-        params: { employee, date },
+        params: { employee, ...asmPeriodParams(period) },
       }),
     }),
 
@@ -1909,9 +1924,6 @@ export const baseApi = createApi({
   }),
 });
 
-// Shared by the edit form and the list, so the list can tell when an edit saved.
-export const UPDATE_DISTRIBUTOR_CACHE_KEY = 'update-distributor';
-
 export const {
   // PJP Workflow
   useGetPjpNextActionQuery,
@@ -1958,8 +1970,6 @@ export const {
   //Partner
   useGetStoreListQuery,
   useGetDistributorListQuery,
-  useAddDistributorMutation,
-  useUpdateDistributorMutation,
   useGetDistributorDetailsQuery,
   useAddStoreMutation,
   useUpdateStoreMutation,

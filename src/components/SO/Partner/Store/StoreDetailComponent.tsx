@@ -110,7 +110,16 @@ const StoreDetailComponent = ({store, navigation}: Props) => {
       <Section title="Compliance" icon="verified">
         <InfoRow label="PAN" value={store.pan_no} />
         <InfoRow label="GST" value={store.gst_no} />
-        <InfoRow label="Distributor" value={store.distributor} />
+        <InfoRow
+          label="Distributor"
+          value={
+            store.distributor
+              ? [store.distributor_name, store.distributor]
+                  .filter(Boolean)
+                  .join(' · ')
+              : undefined
+          }
+        />
       </Section>
 
       {/* -------- NP Scheme -------- */}

@@ -96,11 +96,7 @@ const PartnersScreen = ({navigation, route}: Props) => {
 
               {/* <TouchableOpacity
                 style={styles.actionLink}
-                onPress={() =>
-                  index === 0
-                    ? navigation.navigate('AddDistributorScreen')
-                    : navigation.navigate('AddStoreScreen')
-                }>
+                onPress={() => navigation.navigate('AddStoreScreen')}>
                 <CirclePlus strokeWidth={1.4} color={Colors.orange} size={15} />
                 <Text style={styles.actionLinkText}>
                   Add {index === 0 ? 'Distributor' : 'Store'}
@@ -187,29 +183,27 @@ const PartnersScreen = ({navigation, route}: Props) => {
         </View>
       )}
 
-      <View
-        style={{
-          position: 'absolute',
-          bottom: 3,
-          width: '100%',
-          paddingHorizontal: 20,
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-        }}>
-        <TouchableOpacity
-          style={styles.checkinButton}
-          onPress={() =>
-            index === 0
-              ? navigation.navigate('AddDistributorScreen')
-              : navigation.navigate('AddStoreScreen')
-          }>
-          <CirclePlus strokeWidth={1.4} color={Colors.white} />
-          <Text style={styles.checkinButtonText}>
-            {`Add ${index === 0 ? 'Distributor' : 'Store'}`}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      {/* Distributors are view-only (the office adds them), so the button
+          is only on the Store tab. */}
+      {index !== 0 && (
+        <View
+          style={{
+            position: 'absolute',
+            bottom: 3,
+            width: '100%',
+            paddingHorizontal: 20,
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+          }}>
+          <TouchableOpacity
+            style={styles.checkinButton}
+            onPress={() => navigation.navigate('AddStoreScreen')}>
+            <CirclePlus strokeWidth={1.4} color={Colors.white} />
+            <Text style={styles.checkinButtonText}>Add Store</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </SafeAreaView>
   );
 };

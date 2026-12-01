@@ -26,11 +26,10 @@ import {
 } from 'lucide-react-native';
 import { useGetAsmOrderDetailQuery } from '../../../features/base/base-api';
 import { SoAppStackParamList } from '../../../types/Navigation';
+import { formatINR } from '../../../utils/utils';
 
 type Props = NativeStackScreenProps<SoAppStackParamList, 'OrderDetailScreen'>;
 
-const fmt = (n: number) =>
-    '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 0 });
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
@@ -128,7 +127,7 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                     {/* ── Summary strip ── */}
                     <View style={styles.summaryStrip}>
                         <View style={styles.summaryItem}>
-                            <Text style={styles.summaryValue}>{fmt(grandTotal)}</Text>
+                            <Text style={styles.summaryValue}>{formatINR(grandTotal)}</Text>
                             <Text style={styles.summaryLabel}>Order value</Text>
                         </View>
                         <View style={styles.summaryDivider} />
@@ -181,7 +180,7 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                                                 {item.item_name}
                                             </Text>
                                         </View>
-                                        <Text style={styles.itemAmount}>{fmt(item.amount)}</Text>
+                                        <Text style={styles.itemAmount}>{formatINR(item.amount)}</Text>
                                     </View>
 
                                     {/* Item Body: Code and Metrics (Qty, Rate) */}
@@ -202,7 +201,7 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                                             <View style={styles.metricDivider} />
                                             <View style={styles.metricItem}>
                                                 <Text style={styles.metricLabel}>Rate</Text>
-                                                <Text style={styles.metricValue}>{fmt(item.rate)}</Text>
+                                                <Text style={styles.metricValue}>{formatINR(item.rate)}</Text>
                                             </View>
                                         </View>
                                     </View>
@@ -229,7 +228,7 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                                     <Text style={styles.totalLabel}>Grand total</Text>
                                     {/* <Text style={styles.totalSubtext}>Inc. of all taxes & charges</Text> */}
                                 </View>
-                                <Text style={styles.totalValue}>{fmt(detail.order.grand_total)}</Text>
+                                <Text style={styles.totalValue}>{formatINR(detail.order.grand_total)}</Text>
                             </View>
                         </View>
                     </View>

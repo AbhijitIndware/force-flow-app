@@ -1,4 +1,3 @@
-import moment from 'moment';
 import {
   SafeAreaView,
   StyleSheet,
@@ -18,7 +17,6 @@ import { Size } from '../../../utils/fontSize';
 import PageHeader from '../../../components/ui/PageHeader';
 import {
   ShoppingCart,
-  IndianRupee,
   Clock,
   MapPin,
   Package,
@@ -29,6 +27,12 @@ import {
 } from 'lucide-react-native';
 import { useGetAsmUserDetailQuery } from '../../../features/base/base-api';
 import { FlatList } from 'react-native';
+import { formatINR } from '../../../utils/utils';
+import {
+  asmPeriodLabel,
+  readAsmPeriod,
+  shortDate,
+} from '../../../utils/asmPeriod';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -94,16 +98,12 @@ const StatBox = ({ label, value, color }: any) => (
 // ─── Screen ───────────────────────────────────────────────────────────────────
 const DetailByUserScreen = ({ navigation, route }: Props) => {
   const { employee_id } = route?.params ?? {};
-  const rawDate = route?.params?.date;
-  const date: string =
-    rawDate instanceof Date
-      ? moment(rawDate).format('YYYY-MM-DD')
-      : typeof rawDate === 'string'
-        ? rawDate
-        : moment().format('YYYY-MM-DD');
+  // Same dates and store type as the dashboard.
+  const period = readAsmPeriod(route?.params);
+  const { date, from_date, to_date, store_type, isRange } = period;
 
   const { data, isFetching, isError, refetch } = useGetAsmUserDetailQuery(
-    { employee: employee_id, date },
+    { employee: employee_id, date, from_date, to_date, store_type },
     { skip: !employee_id || !date, refetchOnMountOrArgChange: true },
   );
 
@@ -174,6 +174,7 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
             <View style={styles.heroInfo}>
               <Text style={styles.empName}>{emp?.employee_name ?? '—'}</Text>
               <Text style={styles.empDesig}>{emp?.designation ?? ''}</Text>
+              <Text style={styles.empDesig}>{asmPeriodLabel(period)}</Text>
 
               {/* Attendance badge + times */}
               <View style={styles.attRow}>
@@ -199,12 +200,15 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
                   <View style={styles.timeTag}>
                     <Clock size={10} color={C.green} strokeWidth={2} />
                     <Text style={[styles.timeTagText, { color: C.green }]}>
-                      In {toReadableTime(emp.check_in_time)}
+                      {/* Two dates: check_in_time holds "21 of 25 days" */}
+                      {isRange
+                        ? `Present · ${emp.check_in_time}`
+                        : `In ${toReadableTime(emp.check_in_time)}`}
                     </Text>
                   </View>
                 ) : null}
 
-                {emp?.check_out_time ? (
+                {!isRange && emp?.check_out_time ? (
                   <View style={styles.timeTag}>
                     <Clock size={10} color={C.red} strokeWidth={2} />
                     <Text style={[styles.timeTagText, { color: C.red }]}>
@@ -261,9 +265,13 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
             </View>
             <View style={styles.orderSummaryDivider} />
             <View style={styles.orderSummaryItem}>
-              <Text style={[styles.orderSummaryVal, { color: C.green }]}>
+              <Text
+                style={[styles.orderSummaryVal, { color: C.green }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}>
                 {ordersSummary?.order_value > 0
-                  ? `₹${(ordersSummary.order_value / 1000).toFixed(1)}K`
+                  ? formatINR(ordersSummary.order_value)
                   : '—'}
               </Text>
               <Text style={styles.orderSummaryLabel}>Value</Text>
@@ -272,7 +280,9 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
 
           {/* Order list */}
           {orders.length === 0 ? (
-            <Text style={styles.emptyText}>No orders for this date</Text>
+            <Text style={styles.emptyText}>
+              {isRange ? 'No orders in this period' : 'No orders for this date'}
+            </Text>
           ) : (
             <FlatList
               data={orders}
@@ -323,13 +333,15 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
                   <View style={styles.orderMeta}>
                     <View style={styles.orderMetaItem}>
                       <Clock size={11} color={C.textMuted} strokeWidth={2} />
-                      <Text style={styles.orderMetaText}>{toReadableTime(order.time)}</Text>
+                      <Text style={styles.orderMetaText}>
+                        {isRange && order.date ? `${shortDate(order.date)}, ` : ''}
+                        {toReadableTime(order.time)}
+                      </Text>
                     </View>
                     <Text style={styles.orderMetaDot}>·</Text>
                     <View style={styles.orderMetaItem}>
-                      <IndianRupee size={11} color={C.purple} strokeWidth={2} />
                       <Text style={[styles.orderMetaText, { color: C.purple, fontWeight: '700' }]}>
-                        {order.grand_total?.toLocaleString('en-IN')}
+                        {formatINR(order.grand_total)}
                       </Text>
                     </View>
                     <Text style={styles.orderMetaDot}>·</Text>
@@ -375,7 +387,8 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
             {visits.map((v: any, idx: number) => {
               const visited = !!v.check_in_time;
               return (
-                <View key={v.store_id ?? idx}>
+                // A store can come more than once over several dates.
+                <View key={`${v.date ?? ''}-${v.store_id ?? idx}`}>
                   {idx > 0 && <View style={styles.divider} />}
                   <View style={styles.visitRow}>
                     {/* Icon */}
@@ -421,6 +434,7 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
                       </View>
 
                       <Text style={styles.visitSub}>
+                        {isRange && v.date ? `${shortDate(v.date)}  ·  ` : ''}
                         {v.store_type}
                         {v.zone ? `  ·  ${v.zone}` : ''}
                       </Text>

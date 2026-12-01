@@ -9,7 +9,6 @@ import {
   Hotel,
   LucideIcon,
   MapPin,
-  Package,
 } from 'lucide-react-native';
 import { Divider } from '@rneui/themed';
 import { Colors } from '../../../utils/colors';
@@ -33,7 +32,6 @@ type QuickLink = {
 // it opens shows the same words as its top title.
 // The employee's own items (Expense Claim, Leave) are in ClaimsSection.
 const LINKS: QuickLink[] = [
-  { title: 'Create Distributor', icon: Package, screen: 'AddDistributorScreen' },
   { title: 'Create Store', icon: Hotel, screen: 'AddStoreScreen' },
   // Opens the list, which has the "Create New Location" button.
   {

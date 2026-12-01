@@ -126,6 +126,9 @@ export interface StoreDataById {
   city: string;
   pin_code: string;
   distributor: string;
+  distributor_name?: string;
+  /** Edit Store: false when the office setting blocks changing it. */
+  can_change_distributor?: boolean | 0 | 1;
   address: string;
   weekly_off: string;
 
@@ -1117,12 +1120,22 @@ export interface DistributorDetails {
   zone: string;
   state: string;
   city: string;
-  // Set by the server from the user who added the distributor; read-only.
+  pin_code?: string;
+  address?: string;
+  /** Active / Inactive */
+  status?: string;
+  contact_person?: string;
+  gst_no?: string;
+  // Who added the distributor (empty for most old ones); read-only.
   employee?: string;
+  employee_name?: string;
   reports_to: string;
+  reports_to_name?: string;
+  /** The manager's designation. */
   designation: string;
   store_count: number;
-  can_edit: boolean;
+  /** Not used: distributors are view-only in the app. */
+  can_edit?: boolean;
 }
 
 export interface RDistributorDetails {

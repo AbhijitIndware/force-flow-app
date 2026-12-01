@@ -1,4 +1,5 @@
 /* eslint-disable react-native/no-inline-styles */
+import moment from 'moment';
 import {
   Dimensions,
   RefreshControl,
@@ -59,6 +60,14 @@ const SalesScreen = ({navigation, route}: Props) => {
     employee?.designation === 'ASE' ||
     employee?.designation === 'RSM';
 
+  const isTeamTab = isAsm ? index === 2 : index === 1;
+
+  // Team tab dates. Default: 1st of this month to today.
+  const [teamFrom, setTeamFrom] = useState(() =>
+    moment().startOf('month').format('YYYY-MM-DD'),
+  );
+  const [teamTo, setTeamTo] = useState(() => moment().format('YYYY-MM-DD'));
+
   // currentData is only the result for the current args, so switching tabs
   // shows the loader instead of the previous tab's rows.
   const {
@@ -73,7 +82,12 @@ const SalesScreen = ({navigation, route}: Props) => {
       : index === 0
       ? 'self'
       : 'team_include_self',
+    // Team tab only; the Total Sales / Total Value cards follow these dates.
+    ...(isTeamTab ? { from_date: teamFrom, to_date: teamTo } : {}),
   });
+
+  // Individual tab: no date filter; the server gives this month so far.
+  const individualPeriod = `${moment().startOf('month').format('D MMM')} – ${moment().format('D MMM YYYY')}`;
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -158,6 +172,9 @@ const SalesScreen = ({navigation, route}: Props) => {
               </View>
             </View>
           </View>
+          {!isTeamTab && !(isAsm && index === 0) && (
+            <Text style={styles.periodText}>{individualPeriod}</Text>
+          )}
 
           {/* Action Links */}
           {/* <View style={styles.linksRow}>
@@ -265,6 +282,12 @@ const SalesScreen = ({navigation, route}: Props) => {
                     navigation={navigation}
                     data={listData}
                     isLoading={isListLoading}
+                    fromDate={teamFrom}
+                    toDate={teamTo}
+                    onChangeDates={(f, t) => {
+                      setTeamFrom(f);
+                      setTeamTo(t);
+                    }}
                   />
                 );
               default:
@@ -286,6 +309,12 @@ const SalesScreen = ({navigation, route}: Props) => {
                     navigation={navigation}
                     data={listData}
                     isLoading={isListLoading}
+                    fromDate={teamFrom}
+                    toDate={teamTo}
+                    onChangeDates={(f, t) => {
+                      setTeamFrom(f);
+                      setTeamTo(t);
+                    }}
                   />
                 );
               default:
@@ -301,6 +330,13 @@ const SalesScreen = ({navigation, route}: Props) => {
 export default SalesScreen;
 
 const styles = StyleSheet.create({
+  periodText: {
+    fontFamily: Fonts.regular,
+    fontSize: Size.xxs,
+    color: '#64748b',
+    textAlign: 'center',
+    marginTop: 8,
+  },
   container: {
     flex: 1,
     backgroundColor: Colors.transparent,
