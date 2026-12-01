@@ -31,6 +31,7 @@ import {
   Timer,
 } from 'lucide-react-native';
 import { useGetAsmStoreDetailQuery } from '../../../features/base/base-api';
+import {formatINR} from '../../../utils/utils';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -234,7 +235,7 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
             <View style={styles.summaryItem}>
               <Text style={[styles.summaryVal, { color: C.purple }]}>
                 {totalOrderValue > 0
-                  ? `₹${totalOrderValue}`
+                  ? formatINR(totalOrderValue)
                   : '—'}
               </Text>
               <Text style={styles.summaryLabel}>Value</Text>

@@ -300,3 +300,12 @@ export const getStoreLabel = (item: any) => {
 };
 
 export const APP_VERSION = '7.0.0';
+
+/**
+ * Rupee amount with Indian commas and at most 2 decimals, e.g.
+ * 523940.94000000006 → "₹5,23,940.94". Use for every amount shown.
+ */
+export const formatINR = (value?: number | string | null): string =>
+  `₹${(Number(value) || 0).toLocaleString('en-IN', {
+    maximumFractionDigits: 2,
+  })}`;

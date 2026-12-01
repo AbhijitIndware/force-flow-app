@@ -164,6 +164,7 @@ export type SoAppStackParamList = {
   LateCheckinRequestScreen: undefined;
   PjpReopenApprovalScreen: undefined;
   LeaveScreen: undefined;
+  DirectCheckInScreen: undefined;
   ApplyLeaveScreen: {leaveTypes?: string[]} | undefined;
   LeaveApprovalScreen: undefined;
   CreatePromoterShiftScreen: undefined;

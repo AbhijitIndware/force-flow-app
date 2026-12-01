@@ -2236,12 +2236,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  // The image must fit inside this box: a taller image used to run 50px
+  // over the pop-up title (box is centred).
   imagePreviewContainer: {
     position: 'relative',
-    width: '80%',
+    width: '100%',
     height: 400,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   imageLoadingOverlay: {
     position: 'absolute',
@@ -2280,7 +2283,7 @@ const styles = StyleSheet.create({
   },
   previewImage: {
     width: '100%',
-    height: 500,
+    height: '100%',
     borderRadius: 8,
     resizeMode: 'contain',
   },

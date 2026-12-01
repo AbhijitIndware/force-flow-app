@@ -17,6 +17,7 @@ import { flexCol, flexRow, itemsCenter } from '../../../utils/styles';
 import { LateCheckInInfo, PjpAllowedAction, PjpWorkflowState, LiveWorkingHours } from '../../../types/baseType';
 import { Modal, Switch } from 'react-native';
 import { PjpReopenBlock } from './PjpReopenBlock';
+import { DirectAttendanceCard } from './DirectAttendanceCard';
 
 interface HeaderSectionProps {
   employee: any;
@@ -40,6 +41,10 @@ interface HeaderSectionProps {
   isFetchingNextAction?: boolean;
   liveWorkingHours?: LiveWorkingHours;
   isOvernightOutstationJourney?: boolean;
+  /** Overnight trip open from an earlier day: show End PJP on Home. */
+  canEndOpenTrip?: boolean;
+  isEndingPjp?: boolean;
+  onEndOpenTrip?: () => void;
 }
 
 const DateBox = () => {
@@ -73,7 +78,10 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
   lateCheckInInfo,
   isFetchingNextAction,
   liveWorkingHours,
-  isOvernightOutstationJourney
+  isOvernightOutstationJourney,
+  canEndOpenTrip,
+  isEndingPjp,
+  onEndOpenTrip,
 }) => {
   const can = (action: PjpAllowedAction) => pjpActions.includes(action);
   // Refetch with a known state: keep the buttons (disabled) so the card
@@ -128,6 +136,9 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
               )}
             </View>
           )}
+
+          {/* ── Direct attendance (RSM), above the PJP buttons ── */}
+          <DirectAttendanceCard navigation={navigation} />
 
           {/* ── First load for next action (nothing to show yet) ── */}
           {isFetchingNextAction && !pjpState && (
@@ -347,6 +358,30 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                         size={24}
                         color={Colors.white}
                       />
+                    </TouchableOpacity>
+                  )}
+                  {/* Overnight trip still open from an earlier day */}
+                  {canEndOpenTrip && (
+                    <TouchableOpacity
+                      style={[
+                        styles.checkinButton,
+                        { marginTop: 8 },
+                        isEndingPjp && styles.checkinButtonDisabled,
+                      ]}
+                      disabled={isEndingPjp}
+                      onPress={onEndOpenTrip}>
+                      <Text style={styles.checkinButtonText}>
+                        {isEndingPjp ? 'Ending PJP...' : 'End PJP'}
+                      </Text>
+                      {isEndingPjp ? (
+                        <ActivityIndicator size="small" color={Colors.white} />
+                      ) : (
+                        <Ionicons
+                          name="stop-circle"
+                          size={24}
+                          color={Colors.white}
+                        />
+                      )}
                     </TouchableOpacity>
                   )}
                 </>

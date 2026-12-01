@@ -5,6 +5,7 @@ import { Size } from '../../../utils/fontSize';
 import { Fonts } from '../../../constants';
 import LoadingScreen from '../../ui/LoadingScreen';
 import { VisibilityClaim } from '../../../types/baseType';
+import {formatINR} from '../../../utils/utils';
 
 interface Props {
   navigation: any;
@@ -50,7 +51,7 @@ const VisibilityListComponent = ({ navigation, isFetching, claims }: Props) => {
                 {/* Right Section */}
                 <View style={styles.positionValue}>
                   <Text style={styles.incressValu}>
-                    ₹ {item.collection_amount}
+                    {formatINR(item.collection_amount)}
                   </Text>
                 </View>
               </TouchableOpacity>

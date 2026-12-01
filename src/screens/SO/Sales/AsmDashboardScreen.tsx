@@ -46,6 +46,7 @@ import {
 } from '../../../utils/errorMessage';
 import { useAppSelector } from '../../../store/hook';
 import AsmStoreTypeComponent from '../../../components/SO/Sales/AsmStoreTypeComponent';
+import {formatINR} from '../../../utils/utils';
 
 const { width } = Dimensions.get('window');
 
@@ -478,7 +479,13 @@ const KpiCard: React.FC<KpiCardProps> = ({
     <View style={[styles.kpiIconWrap, { backgroundColor: bgColor }]}>
       <Icon size={18} color={color} strokeWidth={2} />
     </View>
-    <Text style={[styles.kpiValue, { color }]}>{value}</Text>
+    <Text
+      style={[styles.kpiValue, { color }]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.7}>
+      {value}
+    </Text>
     <Text style={styles.kpiLabel}>{label}</Text>
     {sub != null && <Text style={styles.kpiSub}>{sub}</Text>}
   </View>
@@ -519,7 +526,7 @@ const KpiGrid: React.FC<KpiGridProps> = ({ metrics: m, subtitle }) => (
       <KpiCard
         icon={IndianRupee}
         label="Order Value"
-        value={`₹${m.order_value}`}
+        value={formatINR(m.order_value)}
         sub={`${m.orders_delivered} delivered`}
         color={C.purple}
         bgColor={C.purpleSoft}
@@ -824,7 +831,7 @@ const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onPress }) => {
           <View style={styles.teamStatCol}>
             <Text style={[styles.teamStatVal, { color: C.green }]}>
               {member.order_value > 0
-                ? `₹${(member.order_value / 1000).toFixed(1)}K`
+                ? `${formatINR((member.order_value / 1000).toFixed(1))}K`
                 : '—'}
             </Text>
             <Text style={styles.teamStatLabel}>Value</Text>

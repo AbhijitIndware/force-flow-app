@@ -51,6 +51,7 @@ import LateCheckinApprovalScreen from '../HomeScreen/LateCheckinApprovalScreen';
 import LateCheckinRequestScreen from '../HomeScreen/LateCheckinRequestScreen';
 import PjpReopenApprovalScreen from '../HomeScreen/PjpReopenApprovalScreen';
 import LeaveScreen from '../Leave/LeaveScreen';
+import DirectCheckInScreen from '../HomeScreen/DirectCheckInScreen';
 import ApplyLeaveScreen from '../Leave/ApplyLeaveScreen';
 import LeaveApprovalScreen from '../Leave/LeaveApprovalScreen';
 import NotificationListScreen from '../../NotificationListScreen';
@@ -334,6 +335,11 @@ const SoNavigation = () => {
       <Stack.Screen
         name="ApplyLeaveScreen"
         component={ApplyLeaveScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="DirectCheckInScreen"
+        component={DirectCheckInScreen}
         options={{headerShown: false}}
       />
       <Stack.Screen

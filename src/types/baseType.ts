@@ -2620,6 +2620,8 @@ export type PjpDataResponse = {
     travel_distance: number;
     is_overnight_outstation_journey?: number;
     beat_plan: string | null;
+    /** The PJP's own date (YYYY-MM-DD); earlier than today for a trip left open. */
+    date?: string;
   };
   stores: {
     store: string;

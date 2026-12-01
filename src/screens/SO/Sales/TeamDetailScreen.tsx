@@ -25,6 +25,7 @@ import {
   ListOrdered,
 } from 'lucide-react-native';
 import { useGetAsmTeamDetailQuery } from '../../../features/base/base-api';
+import {formatINR} from '../../../utils/utils';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -201,7 +202,7 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
             <View style={styles.orderStripDivider} />
             <View style={styles.orderStripItem}>
               <Text style={[styles.orderStripVal, { color: '#367CFF' }]}>
-                ₹{msg.orders_summary.order_value}
+                {formatINR(msg.orders_summary.order_value)}
               </Text>
               <Text style={styles.orderStripLabel}>Value</Text>
             </View>

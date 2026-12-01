@@ -11,7 +11,7 @@ import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
 import { Funnel, Search } from 'lucide-react-native';
 import FilterModal from '../../../components/ui/filterModal';
-import { windowHeight } from '../../../utils/utils';
+import { windowHeight, formatINR} from '../../../utils/utils';
 import { EmployeeData } from '../../../types/baseType';
 
 type Props = {
@@ -94,7 +94,7 @@ const SaleCard = ({ item, index }: { item: EmployeeData; index: number }) => {
         <View style={styles.stat}>
           <Text style={styles.statLabel}>Amount</Text>
           <Text style={[styles.statValue, styles.greenText]}>
-            ₹{item?.total_value ?? 0}
+            {formatINR(item?.total_value ?? 0)}
           </Text>
         </View>
       </View>

@@ -114,6 +114,12 @@ import {
   RGetMyLeaves,
   RGetPendingLeaveApprovals,
 } from '../../types/leaveType';
+import {
+  IDirectCheckIn,
+  IDirectCheckOut,
+  RDirectAttendanceAction,
+  RGetDirectAttendanceStatus,
+} from '../../types/directAttendanceType';
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { PaginationInfo } from '../../types/Navigation';
 
@@ -125,6 +131,11 @@ const PJP_REOPEN_API =
 // Leave: Casual / Privilege / Without Pay, manager (app) then HR (website).
 const LEAVE_API =
   '/method/salesforce_management.mobile_app_apis.leave_apis.leave_api';
+
+// Direct attendance (RSM): check-in / check-out with location, selfie, remarks.
+// Lives in the salesforce_automation app on the server.
+const DIRECT_ATTENDANCE_API =
+  '/method/salesforce_automation.mobile_app_apis.attendence.direct_attendance';
 
 // Base api calling ---
 export const baseApi = createApi({
@@ -146,6 +157,8 @@ export const baseApi = createApi({
     'LateCheckin',
     'PjpReopen',
     'Leave',
+    'DirectAttendance',
+    'Attendance',
   ],
   endpoints: builder => ({
     // PJP Workflow State Machine
@@ -655,6 +668,7 @@ export const baseApi = createApi({
           page_size: page_size,
         },
       }),
+      providesTags: ['Attendance'],
     }),
     getAttendanceV2: builder.query<
       IAttendanceSummaryResponse,
@@ -679,6 +693,7 @@ export const baseApi = createApi({
           offset,
         },
       }),
+      providesTags: ['Attendance'],
     }),
 
     //Copy Pjp
@@ -1084,6 +1099,7 @@ export const baseApi = createApi({
         method: 'GET',
         params,
       }),
+      providesTags: ['Attendance'],
     }),
 
     // API 10 — Daily PJP Tab
@@ -1859,6 +1875,37 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ['Leave'],
     }),
+
+    // ── Direct attendance (RSM) ─────────────────────────────────────────────
+    // allowed: show the Attendance card at all. Then can_check_in /
+    // can_check_out / already_marked say what to show.
+    getDirectAttendanceStatus: builder.query<RGetDirectAttendanceStatus, void>({
+      query: () => ({
+        url: `${DIRECT_ATTENDANCE_API}.get_status`,
+        method: 'GET',
+      }),
+      providesTags: ['DirectAttendance'],
+    }),
+
+    // Answers success: false with HTTP 200 on refusal; a double tap within
+    // 2 minutes is answered success with data.duplicate.
+    directCheckIn: builder.mutation<RDirectAttendanceAction, IDirectCheckIn>({
+      query: body => ({
+        url: `${DIRECT_ATTENDANCE_API}.check_in`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['DirectAttendance', 'PJP', 'Attendance'],
+    }),
+
+    directCheckOut: builder.mutation<RDirectAttendanceAction, IDirectCheckOut>({
+      query: body => ({
+        url: `${DIRECT_ATTENDANCE_API}.check_out`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['DirectAttendance', 'PJP', 'Attendance'],
+    }),
   }),
 });
 
@@ -2017,6 +2064,9 @@ export const {
   useGetPendingLeaveApprovalsQuery,
   useApproveLeaveMutation,
   useRejectLeaveMutation,
+  useGetDirectAttendanceStatusQuery,
+  useDirectCheckInMutation,
+  useDirectCheckOutMutation,
 
 } = baseApi;
 

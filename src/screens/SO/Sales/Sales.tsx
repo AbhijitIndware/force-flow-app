@@ -30,6 +30,7 @@ import {useGetSalesRepotsQuery} from '../../../features/base/base-api';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import AsmDashboard from './AsmDashboardScreen';
 import {useAppSelector} from '../../../store/hook';
+import {formatINR} from '../../../utils/utils';
 
 const {width} = Dimensions.get('window');
 
@@ -55,7 +56,8 @@ const SalesScreen = ({navigation, route}: Props) => {
   const isAsm =
     employee?.designation === 'ASM' ||
     employee?.designation === 'Area Sales Executive' ||
-    employee?.designation === 'ASE';
+    employee?.designation === 'ASE' ||
+    employee?.designation === 'RSM';
 
   // currentData is only the result for the current args, so switching tabs
   // shows the loader instead of the previous tab's rows.
@@ -145,8 +147,12 @@ const SalesScreen = ({navigation, route}: Props) => {
                 />
               </View>
               <View style={styles.statText}>
-                <Text style={styles.statNum}>
-                  ₹{Number(data?.message?.summary?.total_value || 0).toFixed(2)}
+                <Text
+                  style={styles.statNum}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}>
+                  {formatINR(data?.message?.summary?.total_value)}
                 </Text>
                 <Text style={styles.statLabel}>Total Value</Text>
               </View>
@@ -642,7 +648,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // flex + minWidth 0 so long amounts shrink inside the card
   statText: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'column',
     gap: 2,
   },

@@ -75,6 +75,7 @@ const ACTIVITY_TYPES = [
   { label: 'Team Meeting', value: 'Team Meeting' },
   { label: 'Work From Home', value: 'Work From Home' },
   { label: 'Office Visit', value: 'Office Visit' },
+  { label: 'Miscellaneous', value: 'Miscellaneous' },
 ];
 const AddPjpForm: React.FC<Props> = ({
   values,

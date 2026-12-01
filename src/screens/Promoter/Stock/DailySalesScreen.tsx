@@ -63,6 +63,18 @@ type OpeningTarget = {
 
 const API_DATE = 'YYYY-MM-DD';
 
+// How far back sales can be entered: always at least this many previous
+// days (even across a month change), and any day of the current month.
+const BACKDATE_DAYS = 2;
+
+const earliestSalesDate = () =>
+  moment
+    .min(
+      moment().startOf('month'),
+      moment().subtract(BACKDATE_DAYS, 'days').startOf('day'),
+    )
+    .toDate();
+
 const toCount = (value: string) => {
   const n = parseInt(value, 10);
   return Number.isFinite(n) && n >= 0 ? n : 0;
@@ -614,7 +626,7 @@ const DailySalesScreen = ({navigation, route}: Props) => {
         mode="date"
         date={moment(date).toDate()}
         // Any day of the current month; no future days.
-        minimumDate={moment().startOf('month').toDate()}
+        minimumDate={earliestSalesDate()}
         maximumDate={moment().toDate()}
         onConfirm={picked => {
           setDatePickerOpen(false);

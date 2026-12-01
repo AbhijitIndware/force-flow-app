@@ -76,6 +76,7 @@ import {TargetMetricBox} from '../../../components/SO/HomeScreen/Common';
 import moment from 'moment';
 import {PromotorShift} from '../../../components/SO/HomeScreen/PromoterShift';
 import {useIsTeamLeader} from '../../../utils/roles';
+import {formatINR} from '../../../utils/utils';
 
 const {width} = Dimensions.get('window');
 
@@ -469,25 +470,15 @@ const HomeScreen = ({navigation, route}: Props) => {
             <View style={styles.metricRow}>
               <TargetMetricBox
                 label="Sales Target"
-                achieved={`₹${
-                  (target?.achieved_value ?? 0) % 1 !== 0
-                    ? (target?.achieved_value ?? 0).toFixed(2)
-                    : target?.achieved_value ?? 0
-                }`}
-                target={`₹${
-                  target?.sales_target?.toLocaleString('en-IN') || 0
-                }`}
+                achieved={formatINR(target?.achieved_value)}
+                target={formatINR(target?.sales_target)}
                 rate={target?.percentage ?? salesPct}
                 accentColor="#0F6E56"
               />
               <TargetMetricBox
                 label="DDN Target"
-                achieved={`₹${
-                  (target?.ddn_value ?? 0) % 1 !== 0
-                    ? (target?.ddn_value ?? 0).toFixed(2)
-                    : target?.ddn_value ?? 0
-                }`}
-                target={`₹${target?.ddn_target?.toLocaleString('en-IN') || 0}`}
+                achieved={formatINR(target?.ddn_value)}
+                target={formatINR(target?.ddn_target)}
                 rate={ddnPct}
                 accentColor="#185FA5"
               />

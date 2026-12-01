@@ -35,6 +35,7 @@ import {
   useGetLocationTrackerQuery,
   useGetProdCountQuery,
   useStartPjpMutation,
+  useEndPjpMutation,
   useGetEmployeeTargetsQuery,
   useGetTargetAchievementSummaryQuery,
   useGetSoStatsQuery,
@@ -43,6 +44,7 @@ import {
   useActivityCheckOutMutation,
   usePjpInitializeMutation,
   useGetPjpNextActionQuery,
+  useGetDirectAttendanceStatusQuery,
 } from '../../../features/base/base-api';
 
 import LoadingScreen from '../../../components/ui/LoadingScreen';
@@ -63,7 +65,8 @@ import { BookOpen } from 'lucide-react-native';
 import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
 import { useGetProfileDataQuery } from '../../../features/auth/auth';
-import { getUserFacingError, getSafeServerMessage } from '../../../utils/errorMessage';
+import { getUserFacingError, getSafeServerMessage, isServerSuccess } from '../../../utils/errorMessage';
+import ResultModal from '../../../components/ui/ResultModal';
 import { PromotorShift } from '../../../components/SO/HomeScreen/PromoterShift';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -218,6 +221,11 @@ const HomeScreen = ({ navigation }: Props) => {
     refetch: refetchPjpWorkflow,
   } = useGetPjpNextActionQuery(undefined, { refetchOnFocus: true });
 
+  // Same cache entry as the Attendance card in the header; here only so
+  // pull-to-refresh updates it too.
+  const { refetch: refetchDirectAttendance } =
+    useGetDirectAttendanceStatusQuery();
+
   const { data: prodData, refetch: refetchProdCount } = useGetProdCountQuery(
     { date: TODAY },
     { refetchOnMountOrArgChange: true },
@@ -270,6 +278,9 @@ const HomeScreen = ({ navigation }: Props) => {
   const [pjpInitialize, { data: pjpInitData }] = usePjpInitializeMutation();
   const [checkOut, { isLoading: isCheckingOut }] = useCheckOutMutation();
   const [startPjp] = useStartPjpMutation();
+  const [endPjp] = useEndPjpMutation();
+  const [isEndingPjp, setIsEndingPjp] = useState(false);
+  const [showEndTripConfirm, setShowEndTripConfirm] = useState(false);
   const [activityCheckOut, { isLoading: isActivityCheckingOut }] =
     useActivityCheckOutMutation();
 
@@ -284,6 +295,16 @@ const HomeScreen = ({ navigation }: Props) => {
   const isOvernightOutstationJourney =
     pjpWorkflowData?.message?.data?.pjp_data?.pjp_details
       ?.is_overnight_outstation_journey === 1;
+  // An overnight trip left open from an earlier day: End PJP is otherwise only
+  // on PJP Detail, which the rep can't find from today's Home.
+  const openTripDate =
+    pjpWorkflowData?.message?.data?.pjp_data?.pjp_details?.date;
+  const canEndOpenTrip =
+    pjpState === 'PJP_RUNNING_IDLE' &&
+    pjpActions.includes('END_PJP') &&
+    isOvernightOutstationJourney &&
+    !!openTripDate &&
+    openTripDate < TODAY;
 
   const isActivityCheckedIn =
     activityStatusData?.message?.is_checked_in === true;
@@ -324,10 +345,12 @@ const HomeScreen = ({ navigation }: Props) => {
       else refetchTeamTarget();
       refetchActivityStatus();
       refetchPjpWorkflow();
+      refetchDirectAttendance();
     }, 2000);
   }, [
     pjpInitialize,
     refetchProdCount,
+    refetchDirectAttendance,
     refetchAttendance,
     refetchPjpTarget,
     refetchValueTarget,
@@ -435,6 +458,48 @@ const HomeScreen = ({ navigation }: Props) => {
     }
   };
 
+  // ── End an overnight trip left open from an earlier day ─────────────────────
+  const handleEndOpenTrip = async () => {
+    if (!pjpDocumentName) {
+      Toast.show({ type: 'error', text1: '❌ No open PJP found' });
+      return;
+    }
+    try {
+      setIsEndingPjp(true);
+      const loc = await getParsedLocation();
+      if (!loc) {
+        Toast.show({ type: 'error', text1: '❌ Unable to fetch location' });
+        return;
+      }
+      const payload: LocationPayload = {
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        data: { document_name: pjpDocumentName },
+      };
+      const res = await endPjp(payload).unwrap();
+      const msg = getSafeServerMessage(res?.message?.message);
+      if (isServerSuccess(res)) {
+        Toast.show({ type: 'success', text1: '✅ PJP Ended', text2: msg ?? '' });
+      } else {
+        Toast.show({
+          type: 'error',
+          text1: '❌ Failed to end PJP',
+          text2: msg ?? 'Please try again',
+        });
+      }
+    } catch (err: any) {
+      Toast.show({
+        type: 'error',
+        text1: '❌ Failed to end PJP',
+        text2: getUserFacingError(err, 'Please try again'),
+      });
+    } finally {
+      setIsEndingPjp(false);
+      refetchPjpWorkflow();
+      refetchLocationTracker();
+    }
+  };
+
   // ── Activity check-out ───────────────────────────────────────────────────────
   const handleActivityCheckOut = async () => {
     const logId = activityStatusData?.message?.log_id;
@@ -530,6 +595,27 @@ const HomeScreen = ({ navigation }: Props) => {
             isFetchingNextAction={isPjpWorkflowLoading}
             liveWorkingHours={liveWorkingHours}
             isOvernightOutstationJourney={isOvernightOutstationJourney}
+            canEndOpenTrip={canEndOpenTrip}
+            isEndingPjp={isEndingPjp}
+            onEndOpenTrip={() => setShowEndTripConfirm(true)}
+          />
+
+          <ResultModal
+            result={
+              showEndTripConfirm
+                ? {
+                    tone: 'warning',
+                    title: 'End PJP?',
+                    message: `Your overnight trip from ${moment(
+                      openTripDate,
+                      'YYYY-MM-DD',
+                    ).format('DD MMM YYYY')} is still open. End it now?`,
+                    buttonLabel: 'Cancel',
+                    action: { label: 'End PJP', onPress: handleEndOpenTrip },
+                  }
+                : null
+            }
+            onClose={() => setShowEndTripConfirm(false)}
           />
 
           {/* Shown right below the header so managers see it on login */}

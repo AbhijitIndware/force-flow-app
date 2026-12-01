@@ -2,6 +2,7 @@ import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import moment from 'moment';
 import {SectionTitle, TargetMetricBox} from './Common';
+import {formatINR} from '../../../utils/utils';
 
 interface TeamPerformanceProps {
   filterMode: 'month' | 'month_range' | 'date_range';
@@ -78,10 +79,8 @@ export const TeamPerformance: React.FC<TeamPerformanceProps> = ({
 
         <TargetMetricBox
           label="Orders"
-          achieved={`₹${
-            soAchievement % 1 !== 0 ? soAchievement.toFixed(2) : soAchievement
-          }`}
-          target={`₹${salesTarget}`}
+          achieved={formatINR(soAchievement)}
+          target={formatINR(salesTarget)}
           rate={soPct}
           accentColor="#0F6E56"
           // Employee-wise amount target vs achieved
@@ -97,12 +96,8 @@ export const TeamPerformance: React.FC<TeamPerformanceProps> = ({
       <View style={[styles.metricRow, {marginTop: 10}]}>
         <TargetMetricBox
           label="Delivery Note"
-          achieved={`₹${
-            (ddnStats?.value ?? 0) % 1 !== 0
-              ? (ddnStats?.value ?? 0).toFixed(2)
-              : ddnStats?.value ?? 0
-          }`}
-          target={`₹${ddnTarget}`}
+          achieved={formatINR(ddnStats?.value)}
+          target={formatINR(ddnTarget)}
           rate={ddnPct}
           accentColor="#185FA5"
         />

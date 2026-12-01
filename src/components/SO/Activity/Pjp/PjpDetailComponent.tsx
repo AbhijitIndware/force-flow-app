@@ -17,6 +17,7 @@ import {Fonts} from '../../../../constants';
 import {
   useEndPjpMutation,
   useStartPjpMutation,
+  useGetPjpNextActionQuery,
 } from '../../../../features/base/base-api';
 import {
   formatStoreDistance,
@@ -79,6 +80,16 @@ const PjpDetailComponent = ({
   const isCompleted = pjpStatus === null || pjpStatus === 'Completed';
   const isRunning = pjpStatus === 'Running';
   const isToday = moment(detail?.date, 'YYYY-MM-DD').isSame(moment(), 'day');
+
+  // The server decides whether a PJP can start (e.g. not while an overnight
+  // trip is still open), so Start PJP and the Overnight switch follow
+  // allowed_actions, not just the date. Start/End invalidate 'PJP', which
+  // refetches this.
+  const {data: nextActionData} = useGetPjpNextActionQuery();
+  const canStartPjp =
+    nextActionData?.message?.data?.allowed_actions?.includes('START_PJP') ??
+    false;
+  const hideStartPjp = !isCompleted && !isRunning && isToday && !canStartPjp;
 
   const statusKey = isCompleted
     ? 'Completed'
@@ -296,7 +307,7 @@ const PjpDetailComponent = ({
       )}
 
       {/* ── Outstation Toggle (when pending / ready to start) ── */}
-      {!isCompleted && !isRunning && isToday && (
+      {!isCompleted && !isRunning && isToday && canStartPjp && (
         <View style={styles.outstationToggleRow}>
           <View style={styles.outstationToggleInfo}>
             <Text style={styles.outstationToggleLabel}>
@@ -315,53 +326,57 @@ const PjpDetailComponent = ({
         </View>
       )}
 
-      {/* ── Action Button ── */}
-      <TouchableOpacity
-        style={[
-          styles.actionButton,
-          isCompleted && styles.actionCompleted,
-          isRunning && styles.actionRunning,
-          !isCompleted && !isRunning && styles.actionStart,
-          loading && styles.actionLoading,
-          !isToday && !isCompleted && !isRunning && styles.actionDisabled,
-        ]}
-        onPress={handleActionPress}
-        activeOpacity={0.88}
-        disabled={loading || isCompleted || (!isRunning && !isToday)}>
-        <View style={styles.actionInner}>
-          <View style={styles.actionIconWrap}>
-            <Text style={styles.actionIcon}>
-              {isCompleted ? '✓' : isRunning ? '⏹' : '▶'}
-            </Text>
-          </View>
-          <View>
-            <Text style={styles.actionTitle}>
-              {loading
-                ? 'Please wait...'
-                : isCompleted
+      {/* ── Action Button ── (no Start PJP when the server doesn't allow it) */}
+      {!hideStartPjp && (
+        <TouchableOpacity
+          style={[
+            styles.actionButton,
+            isCompleted && styles.actionCompleted,
+            isRunning && styles.actionRunning,
+            !isCompleted && !isRunning && styles.actionStart,
+            loading && styles.actionLoading,
+            !isToday && !isCompleted && !isRunning && styles.actionDisabled,
+          ]}
+          onPress={handleActionPress}
+          activeOpacity={0.88}
+          disabled={loading || isCompleted || (!isRunning && !isToday)}>
+          <View style={styles.actionInner}>
+            <View style={styles.actionIconWrap}>
+              <Text style={styles.actionIcon}>
+                {isCompleted ? '✓' : isRunning ? '⏹' : '▶'}
+              </Text>
+            </View>
+            <View>
+              <Text style={styles.actionTitle}>
+                {loading
+                  ? 'Please wait...'
+                  : isCompleted
                   ? 'Plan Completed'
                   : isRunning
-                    ? 'End PJP'
-                    : !isToday
-                      ? 'Not Today\'s Plan'
-                      : 'Start PJP'}
-            </Text>
-            <Text style={styles.actionSub}>
-              {loading
-                ? 'Fetching your location...'
-                : isCompleted
+                  ? 'End PJP'
+                  : !isToday
+                  ? "Not Today's Plan"
+                  : 'Start PJP'}
+              </Text>
+              <Text style={styles.actionSub}>
+                {loading
+                  ? 'Fetching your location...'
+                  : isCompleted
                   ? 'Route plan is completed'
                   : isRunning
-                    ? detail?.is_overnight_outstation_journey === 1
-                      ? 'Tap to finish outstation route'
-                      : 'Tap to finish PJP route'
-                    : !isToday
-                      ? `PJP date: ${moment(detail?.date, 'YYYY-MM-DD').format('DD MMM YYYY')}`
-                      : 'Tap to begin route'}
-            </Text>
+                  ? detail?.is_overnight_outstation_journey === 1
+                    ? 'Tap to finish outstation route'
+                    : 'Tap to finish PJP route'
+                  : !isToday
+                  ? `PJP date: ${moment(detail?.date, 'YYYY-MM-DD').format(
+                      'DD MMM YYYY',
+                    )}`
+                  : 'Tap to begin route'}
+              </Text>
+            </View>
           </View>
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+      )}
 
       {/* ── Planned Activities ── */}
       {detail.planned_activities && detail.planned_activities.length > 0 && (
