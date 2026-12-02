@@ -15,8 +15,16 @@ const isEmpty = (v: unknown) =>
   v === undefined || v === null || String(v).trim() === '';
 
 /** A row only when it has a value. */
-const Row = ({label, value}: {label: string; value?: any}) =>
-  isEmpty(value) ? null : <InfoRow label={label} value={value} />;
+const Row = ({
+  label,
+  value,
+  lines,
+}: {
+  label: string;
+  value?: any;
+  lines?: number;
+}) =>
+  isEmpty(value) ? null : <InfoRow label={label} value={value} lines={lines} />;
 
 // Distributors are view-only in the app: the office adds and changes them.
 const DistributorDetailComponent = ({distributor: d}: Props) => {
@@ -49,7 +57,8 @@ const DistributorDetailComponent = ({distributor: d}: Props) => {
         <Row label="State" value={d.state} />
         <Row label="City" value={d.city} />
         <Row label="Pin Code" value={d.pin_code} />
-        <Row label="Address" value={d.address} />
+        {/* Full address: it wraps in the same right-hand column. */}
+        <Row label="Address" value={d.address} lines={0} />
       </Section>
 
       {/* -------- Created By (empty for most old distributors) -------- */}

@@ -134,7 +134,7 @@ const AddStoreForm: React.FC<Props> = memo(({
   loadingMoreDistributor,
   onLoadMoreBeat,
   loadingMoreBeat,
-  isNewCity, navigation
+  isNewCity,
 }) => {
   const scrollViewRef = useRef<any>(null);
 

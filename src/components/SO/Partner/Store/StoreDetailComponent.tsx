@@ -14,10 +14,19 @@ type Props = {
 
 /* ---------- Info Row ---------- */
 
-export const InfoRow = ({label, value}: {label: string; value?: any}) => (
+// lines: how many lines the value may take (0 = no limit). Default 2.
+export const InfoRow = ({
+  label,
+  value,
+  lines = 2,
+}: {
+  label: string;
+  value?: any;
+  lines?: number;
+}) => (
   <View style={styles.row}>
     <Text style={styles.label}>{label}</Text>
-    <Text style={styles.value} numberOfLines={2}>
+    <Text style={styles.value} numberOfLines={lines}>
       {value ?? '—'}
     </Text>
   </View>
