@@ -17,7 +17,6 @@ import {
   Animated,
   Image,
   Linking,
-  Platform,
   TouchableOpacity,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -30,6 +29,7 @@ import DistributorNavigation from '../Distributor/DistributorNavigation/Distribu
 import NetInfo from '@react-native-community/netinfo';
 import {Colors} from '../../utils/colors';
 import {windowWidth} from '../../utils/utils';
+import {apiBaseUrl} from '../../features/apiBaseUrl';
 import {isTeamLeader} from '../../utils/roles';
 
 const AuthStack = createStackNavigator<MainNavigationStackParamList>();
@@ -82,6 +82,9 @@ const MainNavigation = () => {
   const updateRequired = useAppSelector(
     state => state?.persistedReducer?.authSlice?.updateRequired,
   );
+  const updateDownloadUrl = useAppSelector(
+    state => state?.persistedReducer?.authSlice?.updateDownloadUrl,
+  );
 
   const {
     data,
@@ -121,7 +124,12 @@ const MainNavigation = () => {
   }
 
   if (updateRequired) {
-    return <UpdateRequiredScreen message={updateRequired} />;
+    return (
+      <UpdateRequiredScreen
+        message={updateRequired}
+        downloadUrl={updateDownloadUrl}
+      />
+    );
   }
 
   return (
@@ -149,29 +157,71 @@ const NoInternetBanner = () => (
 );
 
 // ── Update Required (HTTP 426) ────────────────────────────────────────────────
-const PLAY_STORE_APP = 'market://details?id=com.forceflow';
-const PLAY_STORE_WEB =
-  'https://play.google.com/store/apps/details?id=com.forceflow';
+// The app is not on the Play Store: "Update app" downloads the APK from our
+// server. The 426 answer carries download_url; if it does not, ask the server
+// for the latest APK (guest call).
+const LATEST_APK_METHOD =
+  '/method/salesforce_automation.salesforce_management.doctype.mobile_apk.mobile_apk.get_latest_apk_for_login';
 
-const openStore = async () => {
+const fetchLatestApkUrl = async (): Promise<string | null> => {
   try {
-    await Linking.openURL(PLAY_STORE_APP);
+    const res = await fetch(`${apiBaseUrl}${LATEST_APK_METHOD}`);
+    const json = await res.json();
+    return json?.message?.latest_apk?.download_url || null;
   } catch {
-    Linking.openURL(PLAY_STORE_WEB).catch(() => {});
+    return null;
   }
 };
 
-const UpdateRequiredScreen = ({message}: {message: string}) => (
-  <View style={styles.updateContainer}>
-    <Text style={styles.updateTitle}>Update required</Text>
-    <Text style={styles.updateMessage}>{message}</Text>
-    {Platform.OS === 'android' && (
-      <TouchableOpacity style={styles.updateButton} onPress={openStore}>
-        <Text style={styles.updateButtonText}>Update app</Text>
-      </TouchableOpacity>
-    )}
-  </View>
-);
+const UpdateRequiredScreen = ({
+  message,
+  downloadUrl,
+}: {
+  message: string;
+  downloadUrl: string | null;
+}) => {
+  const [url, setUrl] = React.useState<string | null>(downloadUrl);
+  const [looking, setLooking] = React.useState(!downloadUrl);
+
+  React.useEffect(() => {
+    if (downloadUrl) {
+      setUrl(downloadUrl);
+      setLooking(false);
+      return;
+    }
+    let alive = true;
+    setLooking(true);
+    fetchLatestApkUrl().then(found => {
+      if (alive) {
+        setUrl(found);
+        setLooking(false);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [downloadUrl]);
+
+  return (
+    <View style={styles.updateContainer}>
+      <Text style={styles.updateTitle}>Update required</Text>
+      <Text style={styles.updateMessage}>{message}</Text>
+      {looking ? (
+        <ActivityIndicator color={Colors.orange} />
+      ) : url ? (
+        <TouchableOpacity
+          style={styles.updateButton}
+          onPress={() => Linking.openURL(url).catch(() => {})}>
+          <Text style={styles.updateButtonText}>Update app</Text>
+        </TouchableOpacity>
+      ) : (
+        <Text style={styles.updateMessage}>
+          Please ask your manager for the new app
+        </Text>
+      )}
+    </View>
+  );
+};
 
 // ── Session Expired Banner ────────────────────────────────────────────────────
 const SessionExpiredBanner = () => (

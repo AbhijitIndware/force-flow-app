@@ -29,7 +29,7 @@ import {
   Timer,
 } from 'lucide-react-native';
 import { useGetAsmStoreDetailQuery } from '../../../features/base/base-api';
-import {formatINR} from '../../../utils/utils';
+import {formatINR, formatVisitDuration} from '../../../utils/utils';
 import { asmPeriodLabel, readAsmPeriod, shortDate } from '../../../utils/asmPeriod';
 
 type NavigationProp = NativeStackNavigationProp<
@@ -79,8 +79,16 @@ const TimeChip = ({ icon: Icon, label, value, color, bg }: any) => (
   <View style={[styles.chip, { backgroundColor: bg, borderColor: `${color}30` }]}>
     <Icon size={13} color={color} strokeWidth={2.5} />
     <View style={styles.chipTexts}>
-      <Text style={[styles.chipLabel, { color }]}>{label}</Text>
-      <Text style={[styles.chipVal, { color }]}>{value ?? '—'}</Text>
+      <Text style={[styles.chipLabel, { color }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text
+        style={[styles.chipVal, { color }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}>
+        {value ?? '—'}
+      </Text>
     </View>
   </View>
 );
@@ -238,9 +246,7 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
             <View style={styles.summaryDivider} />
             <View style={styles.summaryItem}>
               <Text style={[styles.summaryVal, { color: C.purple }]}>
-                {totalOrderValue > 0
-                  ? formatINR(totalOrderValue)
-                  : '—'}
+                {formatINR(totalOrderValue)}
               </Text>
               <Text style={styles.summaryLabel}>Value</Text>
             </View>
@@ -285,7 +291,9 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                               : C.green,
                         },
                       ]}>
-                      {order.workflow_state}
+                      {order.workflow_state === 'Pending'
+                        ? 'Waiting for approval'
+                        : order.workflow_state}
                     </Text>
                   </View>
                 </View>
@@ -369,7 +377,7 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                   <TimeChip
                     icon={Timer}
                     label="Spent"
-                    value={v.spent_time}
+                    value={formatVisitDuration(v.check_in_time, v.check_out_time, v.spent_time)}
                     color={C.purple}
                     bg={C.purpleSoft}
                   />
@@ -516,13 +524,13 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     borderWidth: 1,
     borderRadius: 12,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 10,
   },
-  chipTexts: { gap: 2 },
+  chipTexts: { gap: 2, flex: 1, minWidth: 0 },
   chipLabel: { fontSize: 9, fontWeight: '600', fontFamily: Fonts.medium, letterSpacing: 0.3 },
   chipVal: { fontSize: 13, fontWeight: '800', fontFamily: Fonts.bold },
   locationRow: {

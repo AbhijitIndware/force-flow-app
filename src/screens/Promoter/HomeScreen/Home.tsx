@@ -426,23 +426,22 @@ const styles = StyleSheet.create({
     height: 50,
   },
 
-  notification: {position: 'relative', top: 6},
+  // Room above the bell so the count badge is never cut off.
+  notification: {position: 'relative', paddingTop: 6, overflow: 'visible'},
   notificationBatch: {
-    width: 26,
-    height: 26,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
     backgroundColor: Colors.orange,
-    borderRadius: 50,
-    display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'absolute',
     zIndex: 1,
-    right: -13,
-    top: -14,
-    borderColor: Colors.white,
-    borderWidth: 3,
+    right: -6,
+    top: -4,
   },
-  notificationCount: {color: Colors.white},
+  notificationCount: {color: Colors.white, fontSize: 10, lineHeight: 12},
 
   userInfo: {overflow: 'hidden', borderRadius: '50%'},
   avtarImage: {

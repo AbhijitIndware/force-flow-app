@@ -305,7 +305,55 @@ export const APP_VERSION = '7.0.0';
  * Rupee amount with Indian commas and at most 2 decimals, e.g.
  * 523940.94000000006 → "₹5,23,940.94". Use for every amount shown.
  */
-export const formatINR = (value?: number | string | null): string =>
+export const formatINR = (
+  value?: number | string | null,
+  opts?: {fixed2?: boolean},
+): string =>
   `₹${(Number(value) || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: opts?.fixed2 ? 2 : 0,
     maximumFractionDigits: 2,
   })}`;
+
+/**
+ * Short Indian form for big figures: ₹2,50,00,000 → "₹2.50 Cr",
+ * ₹6,51,927 → "₹6.52 L", below a lakh the whole rupees: "₹65,190".
+ */
+export const formatINRShort = (value?: number | string | null): string => {
+  const n = Number(value) || 0;
+  const abs = Math.abs(n);
+  if (abs >= 1e7) {return `₹${(n / 1e7).toFixed(2)} Cr`;}
+  if (abs >= 1e5) {return `₹${(n / 1e5).toFixed(2)} L`;}
+  return formatINR(Math.round(n));
+};
+
+const toSeconds = (t?: string | null): number | null => {
+  const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AaPp][Mm])?\s*$/.exec(
+    t ?? '',
+  );
+  if (!m) {return null;}
+  let h = Number(m[1]);
+  const ap = m[4]?.toUpperCase();
+  if (ap === 'PM' && h < 12) {h += 12;}
+  if (ap === 'AM' && h === 12) {h = 0;}
+  return h * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
+};
+
+/**
+ * Time spent at a visit, worked out from the check-in and check-out shown
+ * beside it, to the minute: "2h 0m", "45m", "40s". Falls back to the
+ * server's text when the times cannot be read.
+ */
+export const formatVisitDuration = (
+  checkIn?: string | null,
+  checkOut?: string | null,
+  fallback?: string | null,
+): string | null => {
+  const a = toSeconds(checkIn);
+  const b = toSeconds(checkOut);
+  if (a === null || b === null || b < a) {return fallback || null;}
+  const secs = b - a;
+  if (secs < 60) {return `${secs}s`;}
+  const mins = Math.round(secs / 60);
+  if (mins < 60) {return `${mins}m`;}
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+};

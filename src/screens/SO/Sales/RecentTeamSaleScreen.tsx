@@ -14,12 +14,16 @@ import { Search, X } from 'lucide-react-native';
 import { windowHeight, formatINR} from '../../../utils/utils';
 import { EmployeeData } from '../../../types/baseType';
 import DateRangeBar from '../../../components/SO/Sales/DateRangeBar';
+import SalesSummaryCards from '../../../components/SO/Sales/SalesSummaryCards';
 
 type Props = {
   navigation: any;
   data: EmployeeData[];
   isLoading: boolean;
   /** Team tab dates, YYYY-MM-DD. The top cards use the same dates. */
+  /** Totals of the team call, for the dates chosen. */
+  summary?: { total_orders?: number; total_value?: number };
+  periodLabel: string;
   fromDate: string;
   toDate: string;
   onChangeDates: (from: string, to: string) => void;
@@ -116,6 +120,8 @@ const SaleCard = ({ item, index }: { item: EmployeeData; index: number }) => {
 const RecentTeamSaleScreen = ({
   data,
   isLoading,
+  summary,
+  periodLabel,
   fromDate,
   toDate,
   onChangeDates,
@@ -136,6 +142,12 @@ const RecentTeamSaleScreen = ({
   return (
     <View style={styles.root}>
       <DateRangeBar from={fromDate} to={toDate} onChange={onChangeDates} />
+      <SalesSummaryCards
+        orders={summary?.total_orders}
+        value={summary?.total_value}
+        isLoading={isLoading}
+        caption={`Your team's approved orders · ${periodLabel}`}
+      />
 
       {/* ── Header bar: title + search ── */}
       <View style={styles.headerBar}>

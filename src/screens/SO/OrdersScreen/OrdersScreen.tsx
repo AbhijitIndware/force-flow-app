@@ -39,11 +39,40 @@ type Props = {
   route: any;
 };
 
+type Counts = {total?: number; submitted?: number; draft?: number} | undefined;
+
+const STAT_LOOKS = [
+  {Icon: ShoppingCart, color: Colors.blue, bg: Colors.lightBlue, key: 'total'},
+  {Icon: PackageOpen, color: Colors.success, bg: Colors.lightSuccess, key: 'submitted'},
+  {Icon: AlarmClockMinus, color: Colors.orange, bg: Colors.holdLight, key: 'draft'},
+] as const;
+
+const StatCards = ({counts, labels}: {counts: Counts; labels: string[]}) => (
+  <View style={styles.statRow}>
+    {STAT_LOOKS.map(({Icon, color, bg, key}, i) => (
+      <View key={key} style={styles.statCard}>
+        <View style={[styles.statIcon, {backgroundColor: bg}]}>
+          <Icon strokeWidth={1.4} color={color} size={16} />
+        </View>
+        <View style={styles.statText}>
+          <Text style={styles.statNum} numberOfLines={1} adjustsFontSizeToFit>
+            {counts?.[key] || 0}
+          </Text>
+          <Text style={styles.statLabel} numberOfLines={2}>
+            {labels[i]}
+          </Text>
+        </View>
+      </View>
+    ))}
+  </View>
+);
+
 const OrdersScreen = ({navigation, route}: Props) => {
   const {index: initialIndex, title} = route.params || {};
   const [index, setIndex] = React.useState(0);
 
   const {data: countData} = useGetSalesPurchaseCountQuery();
+  const counts = countData?.message?.data;
 
   useEffect(() => {
     if (initialIndex !== undefined) {
@@ -72,192 +101,25 @@ const OrdersScreen = ({navigation, route}: Props) => {
           paginates on real scroll instead of loading every page up front. */}
       <View style={{flex: 1}}>
         <View style={styles.headerSec}>
-          {index === 0 ? (
-            <View style={styles.statRow}>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.lightBlue},
-                  ]}>
-                  <ShoppingCart
-                    strokeWidth={1.4}
-                    color={Colors.blue}
-                    size={18}
-                  />
-                </View>
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.sales_orders?.total || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Total</Text>
-                </View>
-              </View>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.lightSuccess},
-                  ]}>
-                  <PackageOpen
-                    strokeWidth={1.4}
-                    color={Colors.success}
-                    size={18}
-                  />
-                </View>
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.sales_orders?.submitted || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Delivered</Text>
-                </View>
-              </View>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.holdLight},
-                  ]}>
-                  <AlarmClockMinus
-                    strokeWidth={1.4}
-                    color={Colors.orange}
-                    size={18}
-                  />
-                </View>
-
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.sales_orders?.draft || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Pending</Text>
-                </View>
-              </View>
-            </View>
-          ) : index === 1 ? (
-            <View style={styles.statRow}>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.lightBlue},
-                  ]}>
-                  <ShoppingCart
-                    strokeWidth={1.4}
-                    color={Colors.blue}
-                    size={18}
-                  />
-                </View>
-
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.purchase_orders?.total || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Total</Text>
-                </View>
-              </View>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.lightSuccess},
-                  ]}>
-                  <PackageOpen
-                    strokeWidth={1.4}
-                    color={Colors.success}
-                    size={18}
-                  />
-                </View>
-
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.purchase_orders?.submitted || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Delivered</Text>
-                </View>
-              </View>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.holdLight},
-                  ]}>
-                  <AlarmClockMinus
-                    strokeWidth={1.4}
-                    color={Colors.orange}
-                    size={18}
-                  />
-                </View>
-
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.purchase_orders?.draft || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Pending</Text>
-                </View>
-              </View>
-            </View>
+          {index === 2 ? (
+            <StatCards
+              counts={counts?.delivery_notes}
+              labels={['Total', 'Approved', 'Pending']}
+            />
           ) : (
-            <View style={styles.statRow}>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.lightBlue},
-                  ]}>
-                  <ShoppingCart
-                    strokeWidth={1.4}
-                    color={Colors.blue}
-                    size={18}
-                  />
-                </View>
-
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.delivery_notes?.total || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Total</Text>
-                </View>
-              </View>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.lightSuccess},
-                  ]}>
-                  <PackageOpen
-                    strokeWidth={1.4}
-                    color={Colors.success}
-                    size={18}
-                  />
-                </View>
-
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.delivery_notes?.submitted || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Approved</Text>
-                </View>
-              </View>
-              <View style={styles.statCard}>
-                <View
-                  style={[
-                    styles.statIcon,
-                    {backgroundColor: Colors.holdLight},
-                  ]}>
-                  <AlarmClockMinus
-                    strokeWidth={1.4}
-                    color={Colors.orange}
-                    size={18}
-                  />
-                </View>
-                <View style={styles.statText}>
-                  <Text style={styles.statNum}>
-                    {countData?.message?.data?.delivery_notes?.draft || 0}
-                  </Text>
-                  <Text style={styles.statLabel}>Pending</Text>
-                </View>
-              </View>
-            </View>
+            <>
+              {/* get_orders_count: no dates, the person and their team.
+                  submitted = approved, draft = waiting for approval. */}
+              <StatCards
+                counts={
+                  index === 0 ? counts?.sales_orders : counts?.purchase_orders
+                }
+                labels={['Total', 'Approved', 'Waiting for approval']}
+              />
+              <Text style={styles.statNote}>
+                All orders of you and your team, all dates
+              </Text>
+            </>
           )}
         </View>
         <View
@@ -666,7 +528,7 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingHorizontal: 16,
     paddingTop: 14,
-    paddingBottom: 18,
+    paddingBottom: 14,
     borderBottomRightRadius: 32,
     borderBottomLeftRadius: 32,
     shadowColor: '#979797',
@@ -685,7 +547,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.white,
     borderRadius: 14,
-    padding: 10,
+    padding: 8,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 6,
@@ -696,16 +558,17 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   statIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
   },
   statNum: {
     fontFamily: Fonts.semiBold,
-    fontSize: Size.md,
+    fontSize: 18,
+    lineHeight: 22,
     color: Colors.darkButton,
   },
   statLabel: {
@@ -722,7 +585,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   statText: {
+    flex: 1,
     flexDirection: 'column',
     gap: 0,
+  },
+  statNote: {
+    fontFamily: Fonts.regular,
+    fontSize: 11,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginTop: 8,
   },
 });

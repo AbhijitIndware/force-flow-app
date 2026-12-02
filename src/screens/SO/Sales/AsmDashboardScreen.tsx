@@ -46,7 +46,7 @@ import {
 } from '../../../utils/errorMessage';
 import { useAppSelector } from '../../../store/hook';
 import AsmStoreTypeComponent from '../../../components/SO/Sales/AsmStoreTypeComponent';
-import {formatINR} from '../../../utils/utils';
+import {formatINR, formatINRShort} from '../../../utils/utils';
 
 const { width } = Dimensions.get('window');
 
@@ -479,15 +479,18 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           </Text>
           <View style={styles.headerMeta}>
             <Text style={styles.headerDesig}>{overview.designation}</Text>
-            <View
-              style={[
-                styles.attendanceBadge,
-                { backgroundColor: look.bg, borderColor: `${look.color}30` },
-              ]}>
-              <Text style={[styles.attendanceBadgeText, { color: look.color }]}>
-                {look.label}
-              </Text>
-            </View>
+            {/* Two dates: no one-day badge, only "Present · x of y days". */}
+            {!period.isRange && (
+              <View
+                style={[
+                  styles.attendanceBadge,
+                  { backgroundColor: look.bg, borderColor: `${look.color}30` },
+                ]}>
+                <Text style={[styles.attendanceBadgeText, { color: look.color }]}>
+                  {look.label}
+                </Text>
+              </View>
+            )}
             {overview.check_in_time && (
               <Text style={styles.checkInText}>
                 {period.isRange
@@ -573,7 +576,6 @@ const KpiGrid: React.FC<KpiGridProps> = ({ metrics: m, subtitle, isRange }) => (
         icon={IndianRupee}
         label="Order Value"
         value={formatINR(m.order_value)}
-        sub={`${m.orders_delivered} delivered`}
         color={C.purple}
         bgColor={C.purpleSoft}
       />
@@ -908,9 +910,7 @@ const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onPress, period
           <View style={styles.teamStatDivider} />
           <View style={styles.teamStatCol}>
             <Text style={[styles.teamStatVal, { color: C.green }]}>
-              {member.order_value > 0
-                ? `${formatINR((member.order_value / 1000).toFixed(1))}K`
-                : '—'}
+              {formatINRShort(member.order_value)}
             </Text>
             <Text style={styles.teamStatLabel}>Value</Text>
           </View>
@@ -945,20 +945,24 @@ const TeamSection: React.FC<TeamSectionProps> = ({
   <View style={{ marginBottom: 0 }}>
     <View style={styles.teamSectionHeader}>
       <SectionHeader icon={Users} title="Team Performance" accent={C.amber} />
-      <View style={styles.teamSummaryBadges}>
-        <View style={styles.presentCount}>
-          <CheckCircle size={10} color={C.green} strokeWidth={2.5} />
-          <Text style={[styles.countText, { color: C.green }]}>
-            {metrics.team_present}
-          </Text>
+      {/* Two dates: no badges; each card shows "Present · x of y days". */}
+      {!period.isRange && (
+        <View style={styles.teamSummaryBadges}>
+          <View style={styles.presentCount}>
+            <CheckCircle size={10} color={C.green} strokeWidth={2.5} />
+            <Text style={[styles.countText, { color: C.green }]}>
+              {metrics.team_present} present
+            </Text>
+          </View>
+          <View style={styles.absentCount}>
+            <AlertCircle size={10} color={C.red} strokeWidth={2.5} />
+            <Text style={[styles.countText, { color: C.red }]}>
+              {metrics.team_absent}{' '}
+              {period.isToday ? 'not checked in' : 'absent'}
+            </Text>
+          </View>
         </View>
-        <View style={styles.absentCount}>
-          <AlertCircle size={10} color={C.red} strokeWidth={2.5} />
-          <Text style={[styles.countText, { color: C.red }]}>
-            {metrics.team_absent}
-          </Text>
-        </View>
-      </View>
+      )}
     </View>
     <View style={styles.attendanceBar}>
       <View
@@ -1755,7 +1759,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  teamSummaryBadges: { flexDirection: 'row', gap: 8 },
+  teamSummaryBadges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    flexShrink: 1,
+    gap: 6,
+    marginLeft: 8,
+  },
   presentCount: {
     flexDirection: 'row',
     alignItems: 'center',

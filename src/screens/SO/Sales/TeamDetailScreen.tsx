@@ -27,6 +27,8 @@ import { useGetAsmTeamDetailQuery } from '../../../features/base/base-api';
 import {formatINR} from '../../../utils/utils';
 import {
   asmPeriodLabel,
+  attendanceLook,
+  isTodayPeriod,
   readAsmPeriod,
   shortDate,
 } from '../../../utils/asmPeriod';
@@ -85,6 +87,7 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
     );
   }
 
+  const look = attendanceLook(emp?.attendance_status, isTodayPeriod(period));
   const initials = emp?.employee_name
     ? emp.employee_name
       .split(' ')
@@ -127,34 +130,18 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
                   {isRange ? asmPeriodLabel(period) : `Date: ${date}`}
                 </Text>
               </View>
-              {/* Attendance badge */}
-              <View
-                style={[
-                  styles.attBadge,
-                  {
-                    backgroundColor:
-                      emp?.attendance_status === 'Present'
-                        ? '#E7F8EA'
-                        : '#FBE8E8',
-                    borderColor:
-                      emp?.attendance_status === 'Present'
-                        ? '#0AB72A40'
-                        : '#D3101040',
-                  },
-                ]}>
-                <Text
+              {/* One date: attendance badge. Two dates: none, only the days line. */}
+              {!isRange && (
+                <View
                   style={[
-                    styles.attBadgeText,
-                    {
-                      color:
-                        emp?.attendance_status === 'Present'
-                          ? '#0AB72A'
-                          : '#D31010',
-                    },
+                    styles.attBadge,
+                    { backgroundColor: look.bg, borderColor: `${look.color}40` },
                   ]}>
-                  {emp?.attendance_status ?? '—'}
-                </Text>
-              </View>
+                  <Text style={[styles.attBadgeText, { color: look.color }]}>
+                    {look.label}
+                  </Text>
+                </View>
+              )}
               {emp?.check_in_time && (
                 <Text style={styles.checkInText}>
                   {/* Two dates: check_in_time holds "21 of 25 days" */}

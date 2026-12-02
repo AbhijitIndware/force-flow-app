@@ -5,8 +5,6 @@ import {
   RefreshControl,
   SafeAreaView,
   StyleSheet,
-  Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import {flexCol} from '../../../utils/styles';
@@ -16,22 +14,15 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {SoAppStackParamList} from '../../../types/Navigation';
 import {Fonts} from '../../../constants';
 import {Size} from '../../../utils/fontSize';
-import {
-  Banknote,
-  ClipboardPenLine,
-  FileCheck,
-  MapPinCheck,
-} from 'lucide-react-native';
-import {Button, Tab} from '@rneui/themed';
+import {Tab} from '@rneui/themed';
 import {Animated} from 'react-native';
 import RecentTeamSaleScreen from './RecentTeamSaleScreen';
 import RecentSaleScreen from './RecentSaleScreen';
 import PageHeader from '../../../components/ui/PageHeader';
 import {useGetSalesRepotsQuery} from '../../../features/base/base-api';
-import Ionicons from 'react-native-vector-icons/Ionicons';
 import AsmDashboard from './AsmDashboardScreen';
 import {useAppSelector} from '../../../store/hook';
-import {formatINR} from '../../../utils/utils';
+import {salesRangeLabel} from '../../../components/SO/Sales/SalesSummaryCards';
 
 const {width} = Dimensions.get('window');
 
@@ -61,6 +52,7 @@ const SalesScreen = ({navigation, route}: Props) => {
     employee?.designation === 'RSM';
 
   const isTeamTab = isAsm ? index === 2 : index === 1;
+  const isDashboardTab = isAsm && index === 0;
 
   // Team tab dates. Default: 1st of this month to today.
   const [teamFrom, setTeamFrom] = useState(() =>
@@ -82,21 +74,29 @@ const SalesScreen = ({navigation, route}: Props) => {
       : index === 0
       ? 'self'
       : 'team_include_self',
-    // Team tab only; the Total Sales / Total Value cards follow these dates.
+    // Team tab only; its Orders / Value cards follow these dates.
     ...(isTeamTab ? { from_date: teamFrom, to_date: teamTo } : {}),
-  });
+  }, {skip: isDashboardTab});
 
-  // Individual tab: no date filter; the server gives this month so far.
-  const individualPeriod = `${moment().startOf('month').format('D MMM')} – ${moment().format('D MMM YYYY')}`;
+  // Each tab shows the figures of its own call, with whose and which dates.
+  const range = data?.message?.date_range;
+  const individualPeriod = salesRangeLabel(
+    range?.from ?? moment().startOf('month').format('YYYY-MM-DD'),
+    range?.to ?? moment().format('YYYY-MM-DD'),
+  );
+  const teamPeriod = salesRangeLabel(teamFrom, teamTo);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refetch();
+      // The Dashboard tab refreshes itself; this call is skipped there.
+      if (!isDashboardTab) {
+        await refetch();
+      }
     } finally {
       setRefreshing(false);
     }
-  }, [refetch]);
+  }, [refetch, isDashboardTab]);
 
   const listData = data?.message?.data || [];
   const isListLoading = isFetching && !data;
@@ -122,82 +122,12 @@ const SalesScreen = ({navigation, route}: Props) => {
           [{nativeEvent: {contentOffset: {y: scrollY}}}],
           {useNativeDriver: false},
         )}
-        stickyHeaderIndices={[1]} // Index of the Tab header
+        stickyHeaderIndices={[0]} // Index of the Tab header
         scrollEventThrottle={16}
         contentContainerStyle={{position: 'relative'}}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }>
-        <View style={styles.headerSec}>
-          {/* Stat Cards */}
-          <View style={styles.statRow}>
-            <View style={styles.statCard}>
-              <View
-                style={[styles.statIcon, {backgroundColor: Colors.holdLight}]}>
-                <ClipboardPenLine
-                  strokeWidth={1.4}
-                  color={Colors.orange}
-                  size={18}
-                />
-              </View>
-              <View style={styles.statText}>
-                <Text style={styles.statNum}>
-                  {data?.message?.summary?.total_orders ?? 0}
-                </Text>
-                <Text style={styles.statLabel}>Total Sales</Text>
-              </View>
-            </View>
-
-            <View style={styles.statCard}>
-              <View
-                style={[
-                  styles.statIcon,
-                  {backgroundColor: Colors.lightSuccess},
-                ]}>
-                <MapPinCheck
-                  strokeWidth={1.4}
-                  color={Colors.success}
-                  size={18}
-                />
-              </View>
-              <View style={styles.statText}>
-                <Text
-                  style={styles.statNum}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.7}>
-                  {formatINR(data?.message?.summary?.total_value)}
-                </Text>
-                <Text style={styles.statLabel}>Total Value</Text>
-              </View>
-            </View>
-          </View>
-          {!isTeamTab && !(isAsm && index === 0) && (
-            <Text style={styles.periodText}>{individualPeriod}</Text>
-          )}
-
-          {/* Action Links */}
-          {/* <View style={styles.linksRow}>
-              <TouchableOpacity
-                style={styles.actionLink}
-                onPress={() =>
-                  navigation.navigate('TeamsSalesReport', {
-                    reportName: 'PJP Report',
-                  })
-                }>
-                <FileCheck strokeWidth={1.4} color={Colors.orange} size={15} />
-                <Text style={styles.actionLinkText}>View Sales Report</Text>
-                <View style={styles.arrobox}>
-                  <Ionicons
-                    name="chevron-forward-outline"
-                    size={11}
-                    color={Colors.white}
-                  />
-                </View>
-              </TouchableOpacity>
-            </View> */}
-        </View>
-
         <View style={styles.tabSection}>
           <Tab
             value={index}
@@ -274,6 +204,7 @@ const SalesScreen = ({navigation, route}: Props) => {
                     navigation={navigation}
                     data={listData}
                     isLoading={isListLoading}
+                    periodLabel={individualPeriod}
                   />
                 );
               case 2:
@@ -282,6 +213,8 @@ const SalesScreen = ({navigation, route}: Props) => {
                     navigation={navigation}
                     data={listData}
                     isLoading={isListLoading}
+                    summary={data?.message?.summary}
+                    periodLabel={teamPeriod}
                     fromDate={teamFrom}
                     toDate={teamTo}
                     onChangeDates={(f, t) => {
@@ -301,6 +234,7 @@ const SalesScreen = ({navigation, route}: Props) => {
                     navigation={navigation}
                     data={listData}
                     isLoading={isListLoading}
+                    periodLabel={individualPeriod}
                   />
                 );
               case 1:
@@ -309,6 +243,8 @@ const SalesScreen = ({navigation, route}: Props) => {
                     navigation={navigation}
                     data={listData}
                     isLoading={isListLoading}
+                    summary={data?.message?.summary}
+                    periodLabel={teamPeriod}
                     fromDate={teamFrom}
                     toDate={teamTo}
                     onChangeDates={(f, t) => {
@@ -330,13 +266,6 @@ const SalesScreen = ({navigation, route}: Props) => {
 export default SalesScreen;
 
 const styles = StyleSheet.create({
-  periodText: {
-    fontFamily: Fonts.regular,
-    fontSize: Size.xxs,
-    color: '#64748b',
-    textAlign: 'center',
-    marginTop: 8,
-  },
   container: {
     flex: 1,
     backgroundColor: Colors.transparent,
@@ -564,8 +493,6 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 20,
     position: 'relative',
-    marginTop: 10,
-    // paddingTop: 10,
   },
   upparrow: {
     width: 30,
@@ -642,65 +569,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: Size.xsmd,
     color: Colors.orange,
-  },
-  headerSec: {
-    backgroundColor: Colors.white,
-    width: '100%',
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    // paddingBottom: 18,
-    borderBottomRightRadius: 32,
-    borderBottomLeftRadius: 32,
-    shadowColor: '#979797',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-    zIndex: 1,
-  },
-  statRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 12,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: Colors.white,
-    borderRadius: 14,
-    padding: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    shadowColor: '#9F9D9D',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  statIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // flex + minWidth 0 so long amounts shrink inside the card
-  statText: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'column',
-    gap: 2,
-  },
-  statNum: {
-    fontFamily: Fonts.semiBold,
-    fontSize: Size.md,
-    color: Colors.darkButton,
-    lineHeight: 20,
-  },
-  statLabel: {
-    fontFamily: Fonts.regular,
-    fontSize: 11,
-    color: '#888',
   },
   linksRow: {
     flexDirection: 'row',

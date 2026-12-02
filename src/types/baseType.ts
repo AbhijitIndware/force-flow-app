@@ -2132,6 +2132,10 @@ type AsmAttendanceRecord = {
   days_present: number;
   days_absent: number;
   attendance_rate: number;
+  /** When the period includes today: Present, Half Day, Work From Home,
+   *  On Leave, Off or "Not checked in". */
+  today_status?: string | null;
+  today_check_in?: string | null;
 };
 
 type AttendanceSummary = {
@@ -2139,6 +2143,9 @@ type AttendanceSummary = {
   present: number;
   absent: number;
   attendance_rate: number;
+  /** When the period includes today: team members checked in today. */
+  present_today?: number;
+  team_size?: number;
 };
 
 type AttendancePeriod = {

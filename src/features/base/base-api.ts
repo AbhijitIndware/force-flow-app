@@ -1148,6 +1148,7 @@ export const baseApi = createApi({
           summary: {
             total_planned: number;
             total_visited: number;
+            total_unplanned?: number;
             achievement_rate: number;
           };
           records: {
@@ -1290,6 +1291,7 @@ export const baseApi = createApi({
           orders_summary: {
             orders: number;
             draft: number;
+            draft_value?: number;
             order_value: number;
             total_items: number;
             delivered: number;
@@ -1401,6 +1403,7 @@ export const baseApi = createApi({
           orders_summary: {
             orders: number;
             draft: number;
+            draft_value?: number;
             order_value: number;
             total_items: number;
             delivered: number;

@@ -53,6 +53,10 @@ import { StatsOverview } from '../../../components/SO/HomeScreen/StatsOverview';
 import { FilterSection } from '../../../components/SO/HomeScreen/FilterSection';
 import { TeamAttendance } from '../../../components/SO/HomeScreen/TeamAttendance';
 import { TeamPerformance } from '../../../components/SO/HomeScreen/TeamPerformance';
+import {
+  MyTeamSection,
+  MyTeamPeriodChoice,
+} from '../../../components/SO/HomeScreen/MyTeamSection';
 import { ActivityCheckInBlock } from '../../../components/SO/HomeScreen/ActivityCheckInBlock';
 import { QuickLinks } from '../../../components/SO/HomeScreen/QuickLinks';
 import { ClaimsSection } from '../../../components/SO/HomeScreen/ClaimsSection';
@@ -164,6 +168,8 @@ const HomeScreen = ({ navigation }: Props) => {
   const [endDate, setEndDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [pickingType, setPickingType] = useState<'start' | 'end'>('start');
+  // "Choose dates…" on My team: after From, ask for To straight away.
+  const [chainEndPick, setChainEndPick] = useState(false);
   const [showMonthModal, setShowMonthModal] = useState(false);
   const [showYearModal, setShowYearModal] = useState(false);
   const [monthPickerTarget, setMonthPickerTarget] = useState<
@@ -327,6 +333,39 @@ const HomeScreen = ({ navigation }: Props) => {
     ddnTarget > 0
       ? parseFloat((((ddnStats?.value ?? 0) / ddnTarget) * 100).toFixed(2))
       : 0;
+
+  // ── My team (managers) ───────────────────────────────────────────────────────
+  const periodIncludesToday =
+    dateRangeParams.from_date <= TODAY && TODAY <= dateRangeParams.to_date;
+  const myTeamLabels = useMemo(() => {
+    if (filterMode === 'month') {
+      const m = moment({ year: selectedYear, month: selectedMonth - 1, day: 1 });
+      return { label: m.format('MMMM YYYY'), short: m.format('MMMM') };
+    }
+    const f = moment(dateRangeParams.from_date, 'YYYY-MM-DD');
+    const t = moment(dateRangeParams.to_date, 'YYYY-MM-DD');
+    const short = `${f.format('D MMM')} – ${t.format('D MMM')}`;
+    return {
+      label:
+        f.year() === t.year()
+          ? `${short} ${t.format('YYYY')}`
+          : `${f.format('D MMM YYYY')} – ${t.format('D MMM YYYY')}`,
+      short,
+    };
+  }, [filterMode, selectedMonth, selectedYear, dateRangeParams]);
+
+  const handleChooseTeamPeriod = (choice: MyTeamPeriodChoice) => {
+    if (choice.kind === 'month') {
+      setSelectedMonth(choice.month);
+      setSelectedYear(choice.year);
+      setFilterMode('month');
+      return;
+    }
+    setFilterMode('date_range');
+    setPickingType('start');
+    setChainEndPick(true);
+    setShowDatePicker(true);
+  };
 
   // ── Refresh ──────────────────────────────────────────────────────────────────
   const onRefresh = useCallback(() => {
@@ -624,6 +663,7 @@ const HomeScreen = ({ navigation }: Props) => {
 
           <StatsOverview prodData={prodData} />
 
+          {isSoOrIsr && (
           <FilterSection
             filterMode={filterMode}
             setFilterMode={setFilterMode}
@@ -639,6 +679,7 @@ const HomeScreen = ({ navigation }: Props) => {
             setPickingType={setPickingType}
             setShowDatePicker={setShowDatePicker}
           />
+          )}
 
           {showDatePicker && (
             <DateTimePicker
@@ -648,9 +689,22 @@ const HomeScreen = ({ navigation }: Props) => {
               maximumDate={new Date()}
               onChange={(_, date) => {
                 setShowDatePicker(false);
-                if (!date) return;
-                if (pickingType === 'start') setStartDate(date);
-                else setEndDate(date);
+                if (!date) {
+                  setChainEndPick(false);
+                  return;
+                }
+                if (pickingType === 'start') {
+                  setStartDate(date);
+                  if (endDate < date) setEndDate(date);
+                  if (chainEndPick) {
+                    setPickingType('end');
+                    // Open the To picker once the From picker has closed.
+                    setTimeout(() => setShowDatePicker(true), 0);
+                  }
+                } else {
+                  setEndDate(date);
+                  setChainEndPick(false);
+                }
               }}
             />
           )}
@@ -683,32 +737,54 @@ const HomeScreen = ({ navigation }: Props) => {
             onConfirm={confirmCheckOut}
           />
 
-          <TeamAttendance
-            attendanceData={attendanceData}
-            filterMode={filterMode}
-            selectedMonth={selectedMonth}
-            startDate={startDate}
-            endDate={endDate}
-            today={TODAY}
-            navigation={navigation}
-          />
+          {isSoOrIsr ? (
+            <>
+            <TeamAttendance
+              attendanceData={attendanceData}
+              filterMode={filterMode}
+              selectedMonth={selectedMonth}
+              startDate={startDate}
+              endDate={endDate}
+              today={TODAY}
+              navigation={navigation}
+            />
 
-          <TeamPerformance
-            filterMode={filterMode}
-            selectedMonth={selectedMonth}
-            startDate={startDate}
-            endDate={endDate}
-            pjpSummary={pjpSummary}
-            apiParams={apiParams}
-            today={TODAY}
-            soAchievement={soAchievement}
-            salesTarget={salesTarget}
-            soPct={soPct}
-            ddnStats={ddnStats}
-            ddnTarget={ddnTarget}
-            ddnPct={ddnPct}
-            navigation={navigation}
-          />
+            <TeamPerformance
+              filterMode={filterMode}
+              selectedMonth={selectedMonth}
+              startDate={startDate}
+              endDate={endDate}
+              pjpSummary={pjpSummary}
+              apiParams={apiParams}
+              today={TODAY}
+              soAchievement={soAchievement}
+              salesTarget={salesTarget}
+              soPct={soPct}
+              ddnStats={ddnStats}
+              ddnTarget={ddnTarget}
+              ddnPct={ddnPct}
+              navigation={navigation}
+            />
+            </>
+          ) : (
+            <MyTeamSection
+              periodLabel={myTeamLabels.label}
+              periodShort={myTeamLabels.short}
+              selected={
+                filterMode === 'month'
+                  ? { month: selectedMonth, year: selectedYear }
+                  : undefined
+              }
+              includesToday={periodIncludesToday}
+              onChoosePeriod={handleChooseTeamPeriod}
+              pjpSummary={pjpSummary}
+              valueSummary={valueTargetData?.message?.summary}
+              attendance={attendanceData?.message}
+              apiParams={apiParams}
+              today={TODAY}
+              navigation={navigation}
+            />
+          )}
 
           {/* <ActivityCheckInBlock pjpState={pjpState} navigation={navigation} /> */}
 

@@ -10,6 +10,7 @@ import {
 import React from 'react';
 import PageHeader from '../../../components/ui/PageHeader';
 import { flexCol } from '../../../utils/styles';
+import { formatINRShort } from '../../../utils/utils';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SoAppStackParamList } from '../../../types/Navigation';
 import {
@@ -52,12 +53,8 @@ const C = {
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-const fmtK = (val: number): string => {
-    if (!val) return '₹0';
-    if (val >= 100000) return `₹${(val / 100000).toFixed(1)}L`;
-    if (val >= 1000) return `₹${(val / 1000).toFixed(1)}K`;
-    return `₹${val.toFixed(0)}`;
-};
+// Lakh and crore, as everywhere else in the app.
+const fmtK = (val: number): string => formatINRShort(val);
 
 const getInitials = (name: string): string =>
     name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();

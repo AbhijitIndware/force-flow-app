@@ -13,7 +13,6 @@ import {
   ShoppingBag,
   Store,
   Building2,
-  Calendar,
   ChevronRight,
   FileCheck,
 } from 'lucide-react-native';
@@ -25,7 +24,7 @@ import {useCallback, useState} from 'react';
 import {usePagedList} from '../../../../hooks/usePagedList';
 import {SalesOrderType} from '../../../../types/baseType';
 import {imageBaseUrl} from '../../../../features/apiBaseUrl';
-import {soStatusColors, windowHeight} from '../../../../utils/utils';
+import {formatINR, soStatusColors, windowHeight} from '../../../../utils/utils';
 import {formatItemsLine} from '../orderListUtils';
 
 const {width} = Dimensions.get('window');
@@ -80,7 +79,6 @@ const SalesOrder = ({navigation}: any) => {
     const month = dateObj
       .toLocaleString('default', {month: 'short'})
       .toUpperCase();
-    const year = dateObj.getFullYear();
 
     return (
       <TouchableOpacity
@@ -176,22 +174,13 @@ const SalesOrder = ({navigation}: any) => {
 
         {/* Card Footer */}
         <View style={styles.cardFooterRow}>
-          <View style={styles.footerDateWrap}>
-            <Calendar size={11} color="#9CA3AF" />
-            <Text style={styles.footerDateText} numberOfLines={1}>
-              {`${day} ${month} ${year} · ${formatItemsLine(
-                item.item_count,
-                item.total_qty,
-              )}`}
-            </Text>
-          </View>
+          {/* The date is in the calendar badge above; only items and amount here. */}
+          <Text style={styles.footerDateText} numberOfLines={1}>
+            {formatItemsLine(item.item_count, item.total_qty)}
+          </Text>
           <View style={styles.amountContainer}>
-            <Text style={styles.amountLabel}>Order Amount: </Text>
-            <Text style={styles.amountValue}>
-              ₹
-              {Number(item.grand_total || 0).toLocaleString('en-IN', {
-                maximumFractionDigits: 2,
-              })}
+            <Text style={styles.amountValue} numberOfLines={1}>
+              {formatINR(item.grand_total, {fixed2: true})}
             </Text>
             <ChevronRight size={14} color="#9CA3AF" style={{marginLeft: 2}} />
           </View>
@@ -525,26 +514,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  footerDateWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    flexShrink: 1,
-    marginRight: 6,
-  },
   footerDateText: {
+    flexShrink: 1,
+    marginRight: 8,
     fontFamily: Fonts.regular,
     fontSize: 10,
     color: '#9CA3AF',
   },
   amountContainer: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  amountLabel: {
-    fontFamily: Fonts.regular,
-    fontSize: Size.xxs,
-    color: '#6B7280',
   },
   amountValue: {
     fontFamily: Fonts.bold,

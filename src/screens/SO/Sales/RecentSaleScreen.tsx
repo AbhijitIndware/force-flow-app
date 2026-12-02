@@ -10,11 +10,14 @@ import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
 import { windowHeight, formatINR} from '../../../utils/utils';
 import { EmployeeData } from '../../../types/baseType';
+import SalesSummaryCards from '../../../components/SO/Sales/SalesSummaryCards';
 
 type Props = {
   navigation: any;
   data: EmployeeData[];
   isLoading: boolean;
+  /** Dates of the list, e.g. "1 Dec – 2 Dec 2026". */
+  periodLabel: string;
 };
 
 // ── Initials helper ───────────────────────────────────────────────────────────
@@ -92,9 +95,18 @@ const SaleCard = ({ item, index }: { item: EmployeeData; index: number }) => {
 };
 
 // ── Main screen ───────────────────────────────────────────────────────────────
-const RecentSaleScreen = ({ data, isLoading }: Props) => {
+const RecentSaleScreen = ({ data, isLoading, periodLabel }: Props) => {
+  // The person's own orders: count and total of the rows listed below.
+  const orders = data.reduce((n, r) => n + (Number(r.total_orders) || 0), 0);
+  const value = data.reduce((n, r) => n + (Number(r.total_value) || 0), 0);
   return (
     <View style={styles.root}>
+      <SalesSummaryCards
+        orders={orders}
+        value={value}
+        isLoading={isLoading}
+        caption={`Your own orders · ${periodLabel}`}
+      />
       {/* ── Content ── */}
       {isLoading ? (
         <View style={styles.centered}>

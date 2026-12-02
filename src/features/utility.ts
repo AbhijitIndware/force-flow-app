@@ -19,6 +19,7 @@ const SET_SESSION_EXPIRED_TYPE = 'authSlice/setSessionExpired';
 const SET_GLOBAL_ERROR_TYPE = 'authSlice/setGlobalError';
 const SET_RATE_LIMIT_UNTIL_TYPE = 'authSlice/setRateLimitUntil';
 const SET_UPDATE_REQUIRED_TYPE = 'authSlice/setUpdateRequired';
+const SET_UPDATE_DOWNLOAD_URL_TYPE = 'authSlice/setUpdateDownloadUrl';
 
 // 503 "The server is busy": retry once after this delay (never loop).
 const BUSY_RETRY_DELAY_MS = 3000;
@@ -89,6 +90,12 @@ const withGuards =
           payload:
             getBodyMessage(result.error.data) ??
             'Update required! Please install the latest version of the app.',
+        });
+        // Our own server's APK link (the app is not on the Play Store).
+        const body: any = result.error.data;
+        api.dispatch({
+          type: SET_UPDATE_DOWNLOAD_URL_TYPE,
+          payload: body?.download_url ?? body?.message?.download_url ?? null,
         });
       } else if (status === 429) {
         // HTTP 429 Too Many Requests: Parse Retry-After header/body and set countdown
