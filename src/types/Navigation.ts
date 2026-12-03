@@ -3,6 +3,7 @@ import {
   PjpListStatus,
   ProductFeedbackItem,
   StockHistoryEntry,
+  TeamTargetsShow,
 } from './baseType';
 import {UserManualVideo} from './userManualType';
 
@@ -58,6 +59,7 @@ type TeamLeaderSoScreens = Pick<
   SoAppStackParamList,
   | 'PartnersScreen'
   | 'OrdersScreen'
+  | 'AddDistributorScreen'
   | 'AddStoreScreen'
   | 'StoreDetailScreen'
   | 'DistributorDetailScreen'
@@ -94,6 +96,8 @@ export type SoAppStackParamList = {
   OrdersScreen: {index?: number; title?: string} | undefined;
   PartnersScreen: {index?: number} | undefined;
   ProfileScreen: undefined;
+  // Create Distributor, or Update Distributor with distributorId.
+  AddDistributorScreen: {distributorId?: string} | undefined;
   AddStoreScreen: {storeId?: string} | undefined;
   AddMarketVisitScreen: undefined;
   AddPjpScreen: {id?: string; beatPlan?: string | null} | undefined;
@@ -181,7 +185,8 @@ export type SoAppStackParamList = {
   PromoterShiftsScreen: undefined;
   PromoterDayDetailScreen: {employee?: string; date?: string} | undefined;
   TeamPromotersScreen: undefined;
-  TeamTargetsScreen: undefined;
+  /** show=behind: only promoters under 50% (Home's "Needs a push"). */
+  TeamTargetsScreen: {show?: TeamTargetsShow} | undefined;
   TeamAttendanceScreen: undefined;
   TeamReportsScreen: undefined;
   UserManualScreen: undefined;

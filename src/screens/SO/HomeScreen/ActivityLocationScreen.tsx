@@ -20,6 +20,7 @@ import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
 import { MapPin, Plus, Navigation2, Map } from 'lucide-react-native';
 import { imageBaseUrl } from '../../../features/apiBaseUrl';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -101,15 +102,7 @@ const ActivityLocationScreen = ({ navigation, route }: Props) => {
             onRefresh={refetch}
             refreshing={isFetching}
             ListEmptyComponent={
-              <View style={styles.emptyContainer}>
-                <Map size={60} color={Colors.lightGray} strokeWidth={1} />
-                <Text style={styles.emptyText}>
-                  No activity locations found
-                </Text>
-                <Text style={styles.emptySubText}>
-                  Add your first location to get started
-                </Text>
-              </View>
+              <EmptyState icon={Map} message="No activity locations found" />
             }
           />
 

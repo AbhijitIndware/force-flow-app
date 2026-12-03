@@ -728,7 +728,7 @@ const AddStoreScreen = ({navigation, route}: Props) => {
   return (
     <SafeAreaView style={[flexCol, {flex: 1, backgroundColor: Colors.lightBg}]}>
       <PageHeader
-        title={storeId ? 'Edit Store' : 'Create Store'}
+        title={storeId ? 'Update Store' : 'Create Store'}
         navigation={() => navigation.goBack()}
       />
 

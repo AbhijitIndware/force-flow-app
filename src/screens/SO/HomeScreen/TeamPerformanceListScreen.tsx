@@ -19,6 +19,7 @@ import {
     useGetAsmTargetVsAchievementQuery,
 } from '../../../features/base/base-api';
 import PerformanceCard from '../../../components/SO/HomeScreen/PerformanceCard';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
     SoAppStackParamList,
@@ -285,7 +286,7 @@ const TeamPerformanceListScreen = ({ navigation, route }: Props) => {
                 }
 
                 ListEmptyComponent={
-                    <Text style={styles.emptyText}>No records found for {mode}</Text>
+                    <EmptyState message="No records found" />
                 }
 
                 renderItem={({ item: r }) => {

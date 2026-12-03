@@ -31,6 +31,7 @@ import { useGetTeamTargetsQuery } from '../../../features/base/promoter-base-api
 
 type Props = {
   navigation: NativeStackNavigationProp<SoAppStackParamList, 'TeamTargetsScreen'>;
+  route?: { params?: { show?: TeamTargetsShow } };
 };
 
 const PAGE_SIZE = 20;
@@ -38,10 +39,12 @@ const PAGE_SIZE = 20;
 const fmtQty = (n?: number) => Math.round(Number(n || 0)).toLocaleString('en-IN');
 const fmtPct = (n?: number) => `${Math.round(Number(n || 0))}%`;
 
-const TeamTargetsScreen = ({ navigation }: Props) => {
+const TeamTargetsScreen = ({ navigation, route }: Props) => {
   const [month, setMonth] = useState(moment().startOf('month'));
   const [search, setSearch] = useState('');
-  const [show, setShow] = useState<TeamTargetsShow | 'all'>('all');
+  const [show, setShow] = useState<TeamTargetsShow | 'all'>(
+    route?.params?.show ?? 'all',
+  );
   const [rows, setRows] = useState<TeamTargetRow[]>([]);
   const [showFocusItems, setShowFocusItems] = useState(false);
   const debouncedSearch = useDebounce(search.trim(), 400);

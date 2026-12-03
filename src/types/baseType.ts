@@ -2,31 +2,29 @@ import { ApiResponse, Filters, PaginationInfo } from './Navigation';
 
 // Employee, Reports To, Designation and Distributor Code are set by the
 // server from the logged-in user, so the app no longer sends them.
+// Create / Update Distributor (Sub Stockist only). distributor_group may be
+// left out: the server sets it. There is no SAP code from the app.
+export type DistributorFormFields = {
+  distributor_name: string;
+  distributor_group?: string;
+  contact_person?: string;
+  mobile: string;
+  email: string;
+  gst_no?: string;
+  zone: string;
+  state: string;
+  city?: string;
+  pin_code?: string;
+  address?: string;
+};
+
 export interface IAddDistributorPayload {
-  data: {
-    distributor_name: string;
-    distributor_sap_code: string;
-    distributor_group: string;
-    mobile: string;
-    email: string;
-    zone: string;
-    state: string;
-    city: string;
-  };
+  data: DistributorFormFields;
 }
 
+/** `name` is the ID (e.g. SUB-00024); it never changes on edit. */
 export interface IUpdateDistributorPayload {
-  data: {
-    name: string;
-    distributor_name: string;
-    distributor_sap_code: string;
-    distributor_group: string;
-    mobile: string;
-    email: string;
-    zone: string;
-    state: string;
-    city: string;
-  };
+  data: { name: string } & Partial<DistributorFormFields>;
 }
 
 export interface IAddStorePayload {
@@ -1112,7 +1110,8 @@ export interface RDistributorList {
 export interface DistributorDetails {
   name: string;
   distributor_name: string;
-  distributor_sap_code: string;
+  /** Empty (null or "") for a Sub Stockist. */
+  distributor_sap_code: string | null;
   distributor_code: string;
   distributor_group: string;
   mobile: string;
@@ -1134,7 +1133,8 @@ export interface DistributorDetails {
   /** The manager's designation. */
   designation: string;
   store_count: number;
-  /** Not used: distributors are view-only in the app. */
+  /** Update Distributor only when true: false for every Stockiest and Super
+   *  Stockiest, and for a Sub Stockist outside the user's own list. */
   can_edit?: boolean;
 }
 
@@ -2894,6 +2894,19 @@ export interface IPromoterHomeData {
     ddn_target: number;
     ddn_value: number;
     order_count: number;
+    // In pieces (promoter targets are set in pieces), for "My month".
+    /** "2026-11" */
+    month?: string;
+    target_qty?: number;
+    sold_qty?: number;
+    achieved_pct?: number;
+    focus_target_qty?: number;
+    focus_sold_qty?: number;
+    focus_pct?: number;
+    /** Place among all promoters, refreshed hourly; empty for a new promoter
+     *  or a month without targets. */
+    rank?: number | null;
+    rank_of?: number | null;
   };
   alerts: {
     below_norm_sku_count: number;

@@ -6,6 +6,7 @@ import {SoAppStackParamList} from '../../../types/Navigation';
 import AttendanceScreen from '../Attendance/AttendanceScreen';
 import SalesScreen from '../Sales/Sales';
 import ActivityScreen from '../ActivityScreen/ActivityScreen';
+import AddDistributorScreen from '../PartnersScreen/AddDistributorScreen';
 import OrdersScreen from '../OrdersScreen/OrdersScreen';
 import PartnersScreen from '../PartnersScreen/PartnersScreen';
 import ProfileScreen from '../ProfileScreen/ProfileScreen';
@@ -107,6 +108,11 @@ const SoNavigation = () => {
       <Stack.Screen
         name="ProfileScreen"
         component={ProfileScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="AddDistributorScreen"
+        component={AddDistributorScreen}
         options={{headerShown: false}}
       />
       <Stack.Screen

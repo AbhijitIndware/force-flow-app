@@ -27,7 +27,7 @@ const PurchaseDetailScreen = ({ navigation, route }: Props) => {
   return (
     <SafeAreaView style={[flexCol, { flex: 1, backgroundColor: Colors.lightBg }]}>
       <PageHeader
-        title="Purchase Order Detail"
+        title="Order Details"
         navigation={() => navigation.goBack()}
       />
       {isFetching ? (

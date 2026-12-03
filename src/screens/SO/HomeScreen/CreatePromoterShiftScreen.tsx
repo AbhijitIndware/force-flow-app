@@ -37,6 +37,7 @@ import {
 import { getUserFacingError, getSafeServerMessage } from '../../../utils/errorMessage';
 import ReusableDropdown from '../../../components/ui-lib/resusable-dropdown';
 import { imageBaseUrl } from '../../../features/apiBaseUrl';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -466,9 +467,7 @@ const CreatePromoterShiftScreen = ({ navigation }: Props) => {
                 </View>
 
                 {floaterStores.length === 0 ? (
-                  <Text style={styles.noStoresText}>
-                    No floater stores selected yet
-                  </Text>
+                  <EmptyState compact message="No floater stores selected yet" />
                 ) : (
                   <View style={styles.chipsWrap}>
                     {floaterStores.map(storeItem => (
@@ -514,7 +513,7 @@ const CreatePromoterShiftScreen = ({ navigation }: Props) => {
             <CalendarPlus size={18} color={Colors.white} strokeWidth={2} />
           )}
           <Text style={styles.submitText}>
-            {isSubmitting ? 'Creating...' : 'Create Shift'}
+            {isSubmitting ? 'Creating...' : 'Create Promoter Shift'}
           </Text>
         </TouchableOpacity>
       </View>

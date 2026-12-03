@@ -33,6 +33,7 @@ import {useIsTeamLeader} from '../../../utils/roles';
 // SO / ASM screens a Team Leader also gets.
 import PartnersScreen from '../../SO/PartnersScreen/PartnersScreen';
 import OrdersScreen from '../../SO/OrdersScreen/OrdersScreen';
+import AddDistributorScreen from '../../SO/PartnersScreen/AddDistributorScreen';
 import AddStoreScreen from '../../SO/PartnersScreen/AddStoreScreen';
 import StoreDetailScreen from '../../SO/PartnersScreen/StoreDetailScreen';
 import DistributorDetailScreen from '../../SO/PartnersScreen/DistributorDetailScreen';
@@ -53,6 +54,7 @@ const Stack = createNativeStackNavigator<PromoterAppStackParamList>();
 const TEAM_LEADER_SCREENS: {name: string; component: any}[] = [
   {name: 'PartnersScreen', component: PartnersScreen},
   {name: 'OrdersScreen', component: OrdersScreen},
+  {name: 'AddDistributorScreen', component: AddDistributorScreen},
   {name: 'AddStoreScreen', component: AddStoreScreen},
   {name: 'StoreDetailScreen', component: StoreDetailScreen},
   {name: 'DistributorDetailScreen', component: DistributorDetailScreen},

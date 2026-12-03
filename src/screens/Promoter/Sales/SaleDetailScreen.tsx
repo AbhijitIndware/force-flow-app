@@ -47,7 +47,7 @@ const PromoterSaleDetailScreen = ({navigation, route}: Props) => {
   return (
     <SafeAreaView style={[flexCol, {flex: 1, backgroundColor: Colors.lightBg}]}>
       <PageHeader
-        title="Sales Order Detail"
+        title="Order Details"
         navigation={() => navigation.goBack()}
       />
       {isFetching ? (

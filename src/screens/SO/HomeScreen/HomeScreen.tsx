@@ -4,10 +4,6 @@ import {
   RefreshControl,
   SafeAreaView,
   ScrollView,
-  StyleSheet,
-  TouchableOpacity,
-  View,
-  Text,
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
@@ -24,7 +20,6 @@ import {
 import { useAppDispatch, useAppSelector } from '../../../store/hook';
 import { SoAppStackParamList } from '../../../types/Navigation';
 import { ICheckOut, LocationPayload, StoreData } from '../../../types/baseType';
-import Ionicons from 'react-native-vector-icons/Ionicons';
 
 import {
   resetLocation,
@@ -56,13 +51,11 @@ import { MyMonthSection } from '../../../components/SO/HomeScreen/MyMonthSection
 import { useHasTeam } from '../../../hooks/useHasTeam';
 import { ActivityCheckInBlock } from '../../../components/SO/HomeScreen/ActivityCheckInBlock';
 import { QuickLinks } from '../../../components/SO/HomeScreen/QuickLinks';
+import { NeedHelp } from '../../../components/SO/HomeScreen/NeedHelp';
 import { ClaimsSection } from '../../../components/SO/HomeScreen/ClaimsSection';
 import LateCheckinApprovalLink from '../../../components/SO/HomeScreen/LateCheckinApprovalLink';
 import PjpReopenApprovalLink from '../../../components/SO/HomeScreen/PjpReopenApprovalLink';
 import { CheckoutConfirmModal } from '../../../components/SO/HomeScreen/CheckoutConfirmModal';
-import { BookOpen } from 'lucide-react-native';
-import { Fonts } from '../../../constants';
-import { Size } from '../../../utils/fontSize';
 import { useGetProfileDataQuery } from '../../../features/auth/auth';
 import { getUserFacingError, getSafeServerMessage, isServerSuccess } from '../../../utils/errorMessage';
 import ResultModal from '../../../components/ui/ResultModal';
@@ -693,26 +686,7 @@ const HomeScreen = ({ navigation }: Props) => {
 
 
 
-          <View style={[styles.container, { paddingTop: 10 }]}>
-            <Text style={styles.SectionHeading}>Need help?</Text>
-            <View style={styles.newStoreCard}>
-              <TouchableOpacity
-                style={styles.listLink}
-                onPress={() => navigation.navigate('UserManualScreen')}>
-                <View style={styles.linkIconBox}>
-                  <BookOpen strokeWidth={1.8} color={Colors.white} size={18} />
-                </View>
-                <Text style={styles.listLinkText}>Check the user manual</Text>
-                <View style={[styles.arrobox]}>
-                  <Ionicons
-                    name="chevron-forward-outline"
-                    size={12}
-                    color={Colors.darkButton}
-                  />
-                </View>
-              </TouchableOpacity>
-            </View>
-          </View>
+          <NeedHelp navigation={navigation} />
 
           <QuickLinks navigation={navigation} />
 
@@ -727,57 +701,3 @@ const HomeScreen = ({ navigation }: Props) => {
 };
 
 export default HomeScreen;
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.transparent,
-    position: 'relative',
-  },
-
-  //target&achivement section css start
-  SectionHeading: {
-    fontFamily: Fonts.semiBold,
-    fontSize: Size.sm,
-    color: Colors.darkButton,
-    paddingHorizontal: 20,
-  },
-
-  newStoreCard: {
-    backgroundColor: Colors.white,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  listLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingRight: 10,
-  },
-  linkIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: Colors.Orangelight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  listLinkText: {
-    // flex: 1,
-    color: Colors.darkButton,
-    fontSize: Size.xs,
-    fontFamily: Fonts.medium,
-    lineHeight: 18,
-  },
-  arrobox: {
-    width: 20,
-    height: 20,
-    backgroundColor: '#F0F2F6',
-    display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 100,
-  },
-});

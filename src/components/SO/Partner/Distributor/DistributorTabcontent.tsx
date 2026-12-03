@@ -20,6 +20,7 @@ import { useGetDistributorListQuery } from '../../../../features/base/base-api';
 import { Distributor } from '../../../../types/baseType';
 import { windowHeight } from '../../../../utils/utils';
 import moment from 'moment';
+import EmptyState from '../../../ui/EmptyState';
 
 const { width } = Dimensions.get('window');
 const PAGE_SIZE = 20;
@@ -197,7 +198,7 @@ const DistributorTabcontent = ({ navigation, setTotalCount }: any) => {
       <View
         style={[
           styles.bodyContent,
-          { paddingHorizontal: 14, paddingTop: 5, paddingBottom: 10 },
+          { paddingHorizontal: 14, paddingTop: 5, paddingBottom: 70 },
         ]}>
         <View style={styles.bodyHeader}>
           {isSearchVisible ? (
@@ -243,11 +244,7 @@ const DistributorTabcontent = ({ navigation, setTotalCount }: any) => {
           ) : (
             <>
               {orders.length === 0 ? (
-                <View style={styles.centered}>
-                  <Text style={{ fontSize: 16, color: 'gray' }}>
-                    No Distributor Found
-                  </Text>
-                </View>
+                <EmptyState message="No distributors found" />
               ) : (
                 <FlatList
                   data={orders}

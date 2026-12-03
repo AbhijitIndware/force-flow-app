@@ -34,6 +34,7 @@ import {
 } from 'lucide-react-native';
 import {StockDashboardItem} from '../../../types/baseType';
 import {getSafeServerMessage} from '../../../utils/errorMessage';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   PromoterAppStackParamList,
@@ -233,14 +234,14 @@ const StockScreen = ({navigation}: Props) => {
 
   const ListEmpty = useMemo(
     () => (
-      <View style={styles.emptyContainer}>
-        <TrendingUp size={60} color={Colors.lightGray} strokeWidth={1} />
-        <Text style={styles.emptyText}>
-          {itemSearch
+      <EmptyState
+        icon={TrendingUp}
+        message={
+          itemSearch
             ? `No items match "${itemSearch}"`
-            : 'No stock activity found for this store'}
-        </Text>
-      </View>
+            : 'No stock activity found for this store'
+        }
+      />
     ),
     [itemSearch],
   );

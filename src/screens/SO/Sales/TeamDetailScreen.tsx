@@ -32,6 +32,7 @@ import {
   readAsmPeriod,
   shortDate,
 } from '../../../utils/asmPeriod';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -233,7 +234,7 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
         </View>
 
         {storeList.length === 0 ? (
-          <Text style={styles.emptyText}>No stores found</Text>
+          <EmptyState compact message="No stores found" />
         ) : (
           storeList.map((store: any, index: number) => (
             <TouchableOpacity

@@ -236,7 +236,7 @@ const OrdersScreen = ({navigation, route}: Props) => {
               })
             }>
             <CirclePlus strokeWidth={1.4} color={Colors.white} />
-            <Text style={styles.checkinButtonText}>{`Add Orders`}</Text>
+            <Text style={styles.checkinButtonText}>Create Order</Text>
           </TouchableOpacity>
         </View>
       ) : null}

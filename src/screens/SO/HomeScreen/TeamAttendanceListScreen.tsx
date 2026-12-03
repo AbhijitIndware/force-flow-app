@@ -16,6 +16,7 @@ import {SoAppStackParamList} from '../../../types/Navigation';
 import {useGetAsmAttendanceTabQuery} from '../../../features/base/base-api';
 import {TeamAttendanceRow} from '../../../components/SO/HomeScreen/MyTeamSection';
 import {Fonts} from '../../../constants';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -142,7 +143,7 @@ const TeamAttendanceListScreen = ({navigation, route}: Props) => {
         }
         ItemSeparatorComponent={() => <View style={styles.rowSep} />}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>No records found</Text>
+          <EmptyState message="No records found" />
         }
         renderItem={({item: r}) => (
           <View style={styles.rowWrap}>

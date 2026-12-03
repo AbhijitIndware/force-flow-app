@@ -1,5 +1,6 @@
 import React from 'react';
-import {View, Text, StyleSheet} from 'react-native';
+import {View, Text, StyleSheet, TouchableOpacity} from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialIcons';
 
 import {Fonts} from '../../../../constants';
 import {DistributorDetails} from '../../../../types/baseType';
@@ -26,8 +27,9 @@ const Row = ({
 }) =>
   isEmpty(value) ? null : <InfoRow label={label} value={value} lines={lines} />;
 
-// Distributors are view-only in the app: the office adds and changes them.
-const DistributorDetailComponent = ({distributor: d}: Props) => {
+// Only a Sub Stockist in the user's own list can be updated from the app
+// (can_edit); Stockiest and Super Stockiest are view-only.
+const DistributorDetailComponent = ({distributor: d, navigation}: Props) => {
   const hasCreatedBy = [d.employee_name, d.reports_to_name, d.designation].some(
     v => !isEmpty(v),
   );
@@ -37,6 +39,18 @@ const DistributorDetailComponent = ({distributor: d}: Props) => {
       {/* ---------- Header Card ---------- */}
       <View style={styles.headerCard}>
         <Text style={styles.distributorName}>{d.distributor_name}</Text>
+        {d.can_edit === true && (
+          <TouchableOpacity
+            style={styles.editBtn}
+            accessibilityLabel="Update Distributor"
+            onPress={() =>
+              navigation.navigate('AddDistributorScreen', {
+                distributorId: d.name,
+              })
+            }>
+            <Icon name="edit" size={20} color={Colors.white} />
+          </TouchableOpacity>
+        )}
       </View>
 
       <Section title="Basic Info" icon="business">
@@ -101,5 +115,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 18,
     fontFamily: Fonts.medium,
+  },
+
+  editBtn: {
+    backgroundColor: Colors.primary,
+    padding: 10,
+    borderRadius: 8,
   },
 });

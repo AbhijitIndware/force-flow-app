@@ -30,6 +30,7 @@ import ReusableDropdown from '../../../components/ui-lib/resusable-dropdown';
 import { formatINR, uniqueByValue } from '../../../utils/utils';
 import { Size } from '../../../utils/fontSize';
 import { Fonts } from '../../../constants';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -346,16 +347,7 @@ const TeamsSalesReport = ({ navigation, route }: Props) => {
         </View>
       ) : !(reportData as any)?.doc ? (
         <View style={styles.emptyState}>
-          <View style={styles.emptyIconWrap}>
-            <FileText size={32} color={Colors.textTertiary} strokeWidth={1.5} />
-          </View>
-          <View style={styles.emptyTextWrap}>
-            <Text style={styles.emptyTitle}>No report data available</Text>
-            <Text style={styles.emptySubtitle}>
-              Try selecting a different date or check back once data has been
-              synced.
-            </Text>
-          </View>
+          <EmptyState compact icon={FileText} message="No report data available" />
           <TouchableOpacity style={styles.emptyRetryBtn} onPress={refetch}>
             <Text style={styles.emptyRetryText}>Retry</Text>
           </TouchableOpacity>

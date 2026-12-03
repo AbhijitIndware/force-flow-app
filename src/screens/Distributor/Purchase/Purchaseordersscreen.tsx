@@ -25,6 +25,7 @@ import { Size } from '../../../utils/fontSize';
 import { PurchaseOrder } from '../../../types/distributorType';
 import { DistributorAppStackParamList } from '../../../types/Navigation';
 import { formatItemsLine } from '../../../components/SO/Order/orderListUtils';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
     DistributorAppStackParamList,
@@ -189,15 +190,14 @@ const PurchaseOrdersScreen = ({ navigation }: Props) => {
 
     const renderEmpty = () =>
         !isFetching ? (
-            <View style={styles.emptyState}>
-                <Package size={44} color={C.textMuted} />
-                <Text style={styles.emptyTitle}>No Purchase Orders</Text>
-                <Text style={styles.emptySubtitle}>
-                    {search
-                        ? 'Try adjusting your search or filter'
-                        : 'No orders found for the selected filter'}
-                </Text>
-            </View>
+            <EmptyState
+                icon={Package}
+                message={
+                    search
+                        ? 'No orders match your search'
+                        : 'No orders found for the selected filter'
+                }
+            />
         ) : null;
 
     const renderFooter = () =>

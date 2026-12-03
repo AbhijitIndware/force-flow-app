@@ -46,6 +46,7 @@ import {
   getSafeServerMessage,
   getUserFacingError,
 } from '../../../utils/errorMessage';
+import EmptyState from '../../../components/ui/EmptyState';
 
 // Rendered both as a stack screen and as a bottom-bar tab, so only the
 // navigation calls it uses are typed.
@@ -590,11 +591,13 @@ const DailySalesScreen = ({navigation, route}: Props) => {
           refreshing={isFetching}
           onRefresh={refetch}
           ListEmptyComponent={
-            <Text style={styles.empty}>
-              {search
-                ? `No items match "${search}"`
-                : 'No items yet. Tap "Add item" and give what is on the shelf.'}
-            </Text>
+            <EmptyState
+              message={
+                search
+                  ? `No items match "${search}"`
+                  : 'No items yet. Tap "Add item" and give what is on the shelf.'
+              }
+            />
           }
         />
       )}

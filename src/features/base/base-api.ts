@@ -5,6 +5,8 @@ import {
   AttendanceResponse,
   ICopyPjpRequest,
   IAddCheckIn,
+  IAddDistributorPayload,
+  IUpdateDistributorPayload,
   RDistributorDetails,
   IAddPjpPayload,
   IAddPurchaseOrder,
@@ -511,7 +513,26 @@ export const baseApi = createApi({
       invalidatesTags: ['PJP'],
     }),
 
-    //Partner (distributors are view-only in the app; the office adds them)
+    //Partner. From the app only a Sub Stockist can be created or updated;
+    // Stockiest and Super Stockiest are view-only (the office adds them).
+    // Reply: distributor_name is the new ID (the System Code, SUB-00024).
+    addDistributor: builder.mutation<any, IAddDistributorPayload>({
+      query: body => ({
+        url: '/method/salesforce_management.mobile_app_apis.dms_apis.distributor.create_distributor',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Distributor'],
+    }),
+    // The ID never changes on edit.
+    updateDistributor: builder.mutation<any, IUpdateDistributorPayload>({
+      query: body => ({
+        url: '/method/salesforce_management.mobile_app_apis.dms_apis.distributor.modify_distributor',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Distributor'],
+    }),
     getDistributorDetails: builder.query<RDistributorDetails, string>({
       query: distributor_id => ({
         url: `/method/salesforce_management.mobile_app_apis.master_data.master_data_pa.get_distributor_details`,
@@ -1989,6 +2010,8 @@ export const {
   //Partner
   useGetStoreListQuery,
   useGetDistributorListQuery,
+  useAddDistributorMutation,
+  useUpdateDistributorMutation,
   useGetDistributorDetailsQuery,
   useAddStoreMutation,
   useUpdateStoreMutation,

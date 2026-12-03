@@ -30,6 +30,7 @@ import ReusableDropdown from '../../../components/ui-lib/resusable-dropdown';
 import {uniqueByValue, formatINR} from '../../../utils/utils';
 import {useGetItemsQuery} from '../../../features/dropdown/dropdown-api';
 import {useAppSelector} from '../../../store/hook';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -416,9 +417,7 @@ const StockReport = ({navigation, route}: Props) => {
           />
         </View>
       ) : !reportData ? (
-        <View style={[styles.centerView]}>
-          <Text style={styles.title}>No report data available</Text>
-        </View>
+        <EmptyState message="No report data available" />
       ) : (
         <ScrollView
           style={styles.container}

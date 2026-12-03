@@ -183,27 +183,31 @@ const PartnersScreen = ({navigation, route}: Props) => {
         </View>
       )}
 
-      {/* Distributors are view-only (the office adds them), so the button
-          is only on the Store tab. */}
-      {index !== 0 && (
-        <View
-          style={{
-            position: 'absolute',
-            bottom: 3,
-            width: '100%',
-            paddingHorizontal: 20,
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}>
-          <TouchableOpacity
-            style={styles.checkinButton}
-            onPress={() => navigation.navigate('AddStoreScreen')}>
-            <CirclePlus strokeWidth={1.4} color={Colors.white} />
-            <Text style={styles.checkinButtonText}>Add Store</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      {/* Distributor tab: Create Distributor (a Sub Stockist; the office adds
+          the other groups). Store tab: Create Store. */}
+      <View
+        style={{
+          position: 'absolute',
+          bottom: 3,
+          width: '100%',
+          paddingHorizontal: 20,
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}>
+        <TouchableOpacity
+          style={styles.checkinButton}
+          onPress={() =>
+            index === 0
+              ? navigation.navigate('AddDistributorScreen')
+              : navigation.navigate('AddStoreScreen')
+          }>
+          <CirclePlus strokeWidth={1.4} color={Colors.white} />
+          <Text style={styles.checkinButtonText}>
+            {index === 0 ? 'Create Distributor' : 'Create Store'}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 };

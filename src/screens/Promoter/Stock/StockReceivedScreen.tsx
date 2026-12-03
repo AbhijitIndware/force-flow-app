@@ -54,6 +54,7 @@ import {
   getSafeServerMessage,
   getUserFacingError,
 } from '../../../utils/errorMessage';
+import EmptyState from '../../../components/ui/EmptyState';
 
 // Rendered both as a stack screen and as a bottom-bar tab, so only the
 // navigation calls it uses are typed.
@@ -500,7 +501,7 @@ const StockReceivedScreen = ({navigation, route}: Props) => {
             </View>
           )}
           ListEmptyComponent={
-            <Text style={styles.empty}>No active stock items found.</Text>
+            <EmptyState message="No active stock items found" />
           }
         />
       )}

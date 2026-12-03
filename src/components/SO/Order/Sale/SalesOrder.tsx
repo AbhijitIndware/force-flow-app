@@ -26,6 +26,7 @@ import {SalesOrderType} from '../../../../types/baseType';
 import {imageBaseUrl} from '../../../../features/apiBaseUrl';
 import {formatINR, soStatusColors, windowHeight} from '../../../../utils/utils';
 import {formatItemsLine} from '../orderListUtils';
+import EmptyState from '../../../ui/EmptyState';
 
 const {width} = Dimensions.get('window');
 const PAGE_SIZE = 10;
@@ -226,17 +227,7 @@ const SalesOrder = ({navigation}: any) => {
               <ActivityIndicator size="large" />
             </View>
           ) : orders.length === 0 ? (
-            <View
-              style={{
-                height: windowHeight * 0.5,
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}>
-              <Text style={{fontSize: 16, color: 'gray'}}>
-                No secondary orders yet
-              </Text>
-            </View>
+            <EmptyState message="No secondary orders yet" />
           ) : (
             <FlatList
               data={orders}

@@ -23,6 +23,8 @@ import {
   NotificationItem as ApiNotificationItem,
 } from '../features/fcm/fccm-api';
 import {navigate} from '../utils/navigationRef';
+import { BellOff } from 'lucide-react-native';
+import EmptyState from '../components/ui/EmptyState';
 
 function getRelativeTime(creation: string): string {
   const created = new Date(creation.replace(' ', 'T'));
@@ -210,13 +212,7 @@ const NotificationListScreen = () => {
   const renderEmpty = () => {
     if (isFetching) return null;
     return (
-      <View style={styles.emptyContainer}>
-        <Feather name="bell-off" size={48} color={Colors.gray} />
-        <Text style={styles.emptyTitle}>No notifications yet</Text>
-        <Text style={styles.emptySubtitle}>
-          You're all caught up! New notifications will appear here.
-        </Text>
-      </View>
+      <EmptyState icon={BellOff} message="No notifications yet" />
     );
   };
 

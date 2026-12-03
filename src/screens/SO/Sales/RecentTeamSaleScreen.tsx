@@ -15,6 +15,7 @@ import { windowHeight, formatINR} from '../../../utils/utils';
 import { EmployeeData } from '../../../types/baseType';
 import DateRangeBar from '../../../components/SO/Sales/DateRangeBar';
 import SalesSummaryCards from '../../../components/SO/Sales/SalesSummaryCards';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type Props = {
   navigation: any;
@@ -194,15 +195,9 @@ const RecentTeamSaleScreen = ({
           <ActivityIndicator size="large" color={Colors.orange} />
         </View>
       ) : data.length === 0 ? (
-        <View style={styles.centered}>
-          <Text style={styles.emptyText}>
-            Your team has no approved orders in this period
-          </Text>
-        </View>
+        <EmptyState message="Your team has no approved orders in this period" />
       ) : rows.length === 0 ? (
-        <View style={styles.centered}>
-          <Text style={styles.emptyText}>No team member found</Text>
-        </View>
+        <EmptyState message="No team member found" />
       ) : (
         <View style={{ paddingBottom: 30, paddingTop: 4 }}>
           {rows.map((item, index) => (

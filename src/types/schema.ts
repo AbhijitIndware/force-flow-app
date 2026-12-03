@@ -9,23 +9,29 @@ export const loginSchema = Yup.object().shape({
   pwd: Yup.string().required('Password is required'),
 });
 
+// Create / Update Distributor: a Sub Stockist only. The group is read-only
+// (the server sets it) and there is no SAP code (System Code comes from the
+// server).
 export const distributorSchema = Yup.object().shape({
   distributor_name: Yup.string()
     .required('Distributor name is required')
     .test('no-forbidden-chars', 'Distributor name cannot contain <, >, -, {, }, [, ], or control characters', forbiddenNameTest),
-  distributor_sap_code: Yup.string().required('SAP code is required'),
-  distributor_group: Yup.string().required('Please select a distributor group'),
-  mobile: Yup.string().required('Mobile number is required'),
+  contact_person: Yup.string(),
+  mobile: Yup.string()
+    .required('Mobile number is required')
+    .matches(/^[0-9]{10}$/, 'Enter a 10-digit mobile number'),
   email: Yup.string()
     .email('Please enter a valid email address')
     .required('Email address is required'),
+  gst_no: Yup.string().matches(/^$|^[0-9A-Z]{15}$/, 'GST No. has 15 characters'),
   zone: Yup.string().required('Please select a zone'),
   state: Yup.string().required('Please select a state'),
-  city: Yup.string().required('Please select a city'),
+  city: Yup.string(),
+  pin_code: Yup.string().matches(/^$|^[0-9]{6}$/, 'Enter a 6-digit pin code'),
+  address: Yup.string(),
 });
 
-// Employee, Reports To, Designation and Distributor Code are set by the server.
-// Edit uses the same rules as add (the SAP code is editable on update).
+// Employee, Reports To, Designation and the codes are set by the server.
 export const distributorEditSchema = distributorSchema;
 
 export const storeSchema = Yup.object().shape({

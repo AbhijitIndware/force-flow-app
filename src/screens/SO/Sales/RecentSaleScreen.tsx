@@ -12,6 +12,7 @@ import { windowHeight, formatINR} from '../../../utils/utils';
 import { EmployeeData } from '../../../types/baseType';
 import SalesSummaryCards from '../../../components/SO/Sales/SalesSummaryCards';
 import DateRangeBar from '../../../components/SO/Sales/DateRangeBar';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type Props = {
   navigation: any;
@@ -125,9 +126,7 @@ const RecentSaleScreen = ({
           <ActivityIndicator size="large" color={Colors.orange} />
         </View>
       ) : data.length === 0 ? (
-        <View style={styles.centered}>
-          <Text style={styles.emptyText}>You have no orders of your own in this period</Text>
-        </View>
+        <EmptyState message="You have no orders of your own in this period" />
       ) : (
         <View style={{ paddingBottom: 30, paddingTop: 4 }}>
           {data.map((item, index) => (

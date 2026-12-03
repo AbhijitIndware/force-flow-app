@@ -26,6 +26,7 @@ import {ProductFeedbackItem} from '../../../types/baseType';
 import FilterModal from '../../../components/ui/filterModal';
 import {ChevronLeft, ChevronRight, Funnel, MessageSquareQuote, Plus} from 'lucide-react-native';
 import moment from 'moment';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   PromoterAppStackParamList,
@@ -237,16 +238,10 @@ const ProductFeedbackScreen = ({navigation}: Props) => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <MessageSquareQuote
-              size={60}
-              color={Colors.lightGray}
-              strokeWidth={1}
-            />
-            <Text style={styles.emptyText}>
-              {isFetching ? 'Loading feedback…' : 'No feedback found'}
-            </Text>
-          </View>
+          <EmptyState
+            icon={MessageSquareQuote}
+            message={isFetching ? 'Loading feedback…' : 'No feedback found'}
+          />
         }
       />
 

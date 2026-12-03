@@ -23,6 +23,7 @@ import {
   getUserFacingError,
   getSafeServerMessage,
 } from '../../../../utils/errorMessage';
+import EmptyState from '../../../ui/EmptyState';
 
 interface Props {
   visible: boolean;
@@ -124,13 +125,11 @@ const AssignEmployeeModal: React.FC<Props> = ({
         {isFetching ? (
           <ActivityIndicator size="large" color={Colors.primary} />
         ) : employeeList.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <UserCircle2Icon size={40} color={Colors.gray} />
-            <Text style={styles.emptyText}>No employees available for now</Text>
-            <Text style={styles.emptySubText}>
-              Please check again later or contact admin.
-            </Text>
-          </View>
+          <EmptyState
+            compact
+            icon={UserCircle2Icon}
+            message="No employees available"
+          />
         ) : (
           <FlatList
             data={employeeList}

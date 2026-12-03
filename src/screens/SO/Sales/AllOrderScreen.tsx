@@ -10,6 +10,7 @@ import { StyleSheet } from 'react-native';
 import { AsmOrderStatus } from './AsmDashboardScreen';
 import { formatINR } from '../../../utils/utils';
 import { asmPeriodLabel, readAsmPeriod, shortDate } from '../../../utils/asmPeriod';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type Props = NativeStackScreenProps<SoAppStackParamList, 'AllOrdersScreen'>;
 
@@ -86,7 +87,7 @@ export const AllOrdersScreen: React.FC<Props> = ({ route, navigation }) => {
                             <OrderCard order={item} index={index} navigation={navigation} showDate={isRange} />
                         </TouchableOpacity>
                     )}
-                    ListEmptyComponent={<Text style={styles.emptyText}>No orders</Text>}
+                    ListEmptyComponent={<EmptyState message="No orders found" />}
                     contentContainerStyle={{ padding: 16 }}
                 />
             )}
