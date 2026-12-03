@@ -51,17 +51,23 @@ const StatCards = ({counts, labels}: {counts: Counts; labels: string[]}) => (
   <View style={styles.statRow}>
     {STAT_LOOKS.map(({Icon, color, bg, key}, i) => (
       <View key={key} style={styles.statCard}>
-        <View style={[styles.statIcon, {backgroundColor: bg}]}>
-          <Icon strokeWidth={1.4} color={color} size={16} />
-        </View>
-        <View style={styles.statText}>
+        <View style={styles.statTop}>
+          <View style={[styles.statIcon, {backgroundColor: bg}]}>
+            <Icon strokeWidth={1.4} color={color} size={16} />
+          </View>
           <Text style={styles.statNum} numberOfLines={1} adjustsFontSizeToFit>
             {counts?.[key] || 0}
           </Text>
-          <Text style={styles.statLabel} numberOfLines={2}>
-            {labels[i]}
-          </Text>
         </View>
+        {/* Under the icon, the card's full width, room for two lines on
+            every card (same height); shrinks rather than cut with "…". */}
+        <Text
+          style={styles.statLabel}
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}>
+          {labels[i]}
+        </Text>
       </View>
     ))}
   </View>
@@ -114,7 +120,7 @@ const OrdersScreen = ({navigation, route}: Props) => {
                 counts={
                   index === 0 ? counts?.sales_orders : counts?.purchase_orders
                 }
-                labels={['Total', 'Approved', 'Waiting for approval']}
+                labels={['Total', 'Approved', 'Waiting\nfor approval']}
               />
               <Text style={styles.statNote}>
                 All orders of you and your team, all dates
@@ -548,9 +554,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: 14,
     padding: 8,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
+    gap: 4,
     shadowColor: '#9F9D9D',
     shadowOffset: {width: 0, height: 2},
     shadowOpacity: 0.08,
@@ -563,17 +567,20 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
   },
   statNum: {
+    flex: 1,
     fontFamily: Fonts.semiBold,
     fontSize: 18,
     lineHeight: 22,
     color: Colors.darkButton,
   },
+  statTop: {flexDirection: 'row', alignItems: 'center', gap: 6},
   statLabel: {
     fontFamily: Fonts.regular,
     fontSize: 11,
+    lineHeight: 13,
+    minHeight: 26,
     color: '#94A3B8',
   },
   tabHint: {
@@ -583,11 +590,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingTop: 8,
     paddingHorizontal: 16,
-  },
-  statText: {
-    flex: 1,
-    flexDirection: 'column',
-    gap: 0,
   },
   statNote: {
     fontFamily: Fonts.regular,

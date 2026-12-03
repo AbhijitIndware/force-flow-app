@@ -65,7 +65,7 @@ const num = (n?: number) => (Number(n) || 0).toLocaleString('en-IN');
 const pctWidth = (p: number) =>
   `${Math.max(0, Math.min(100, p))}%` as `${number}%`;
 
-const todayLook = (status?: string | null) => {
+export const todayLook = (status?: string | null) => {
   if (!status) {return null;}
   if (IN_STATUSES.includes(status)) {
     return { text: '● In', color: GREEN };
@@ -87,18 +87,21 @@ const initialsOf = (r: any) =>
     .join('')
     .toUpperCase();
 
-export const MyTeamSection: React.FC<Props> = ({
+type PeriodTitleProps = {
+  title: string;
+  menuTitle: string;
+  periodLabel: string;
+  selected?: { month: number; year: number };
+  onChoosePeriod: (choice: MyTeamPeriodChoice) => void;
+};
+
+/** Card title with the period button and its menu (newest month first). */
+export const PeriodTitle: React.FC<PeriodTitleProps> = ({
+  title,
+  menuTitle,
   periodLabel,
-  periodShort,
   selected,
-  includesToday,
   onChoosePeriod,
-  pjpSummary,
-  valueSummary,
-  attendance,
-  apiParams,
-  today,
-  navigation,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -118,8 +121,133 @@ export const MyTeamSection: React.FC<Props> = ({
             : m.format('MMMM YYYY'),
       };
     });
-  }, []);
+    // Recomputed each time the menu opens, so it never starts on a stale month.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuOpen]);
 
+  return (
+    <>
+      <View style={homeCardStyles.titleRow}>
+        <Text style={homeCardStyles.title}>{title}</Text>
+        <TouchableOpacity
+          style={homeCardStyles.periodBtn}
+          onPress={() => setMenuOpen(true)}
+          hitSlop={6}>
+          <Calendar size={13} color={C.accent} />
+          <Text style={homeCardStyles.periodText} numberOfLines={1}>
+            {periodLabel}
+          </Text>
+          <ChevronDown size={14} color={C.textMuted} />
+        </TouchableOpacity>
+      </View>
+
+      <Modal
+        visible={menuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuOpen(false)}>
+        <Pressable style={homeCardStyles.backdrop} onPress={() => setMenuOpen(false)}>
+          <Pressable style={homeCardStyles.menu}>
+            <Text style={homeCardStyles.menuTitle}>{menuTitle}</Text>
+            <ScrollView style={{ maxHeight: 380 }}>
+              {months.map(m => {
+                const active =
+                  selected?.month === m.month && selected?.year === m.year;
+                return (
+                  <TouchableOpacity
+                    key={`${m.year}-${m.month}`}
+                    style={homeCardStyles.menuItem}
+                    onPress={() => {
+                      setMenuOpen(false);
+                      onChoosePeriod({ kind: 'month', month: m.month, year: m.year });
+                    }}>
+                    <Text
+                      style={[homeCardStyles.menuText, active && homeCardStyles.menuTextActive]}>
+                      {m.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              <TouchableOpacity
+                style={homeCardStyles.menuItem}
+                onPress={() => {
+                  setMenuOpen(false);
+                  onChoosePeriod({ kind: 'dates' });
+                }}>
+                <Text style={[homeCardStyles.menuText, !selected && homeCardStyles.menuTextActive]}>
+                  Choose dates…
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
+  );
+};
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+/**
+ * One team member: initials, full name, "role · Present x of y days", and
+ * today's status when the period includes today. `detailed` (Team
+ * Attendance screen) adds the rate, half days and leave.
+ */
+export const TeamAttendanceRow: React.FC<{
+  r: any;
+  includesToday: boolean;
+  onPress: () => void;
+  detailed?: boolean;
+}> = ({ r, includesToday, onPress, detailed }) => {
+  const look = includesToday ? todayLook(r.today_status) : null;
+  const days = Number(r.total_working_days) || 0;
+  const role = r.role || r.designation;
+  const halfDays = Number(r.half_days) || 0;
+  const leaveDays = Number(r.leave_days) || 0;
+  const extra = [
+    halfDays > 0 ? plural(halfDays, 'half day', 'half days') : '',
+    leaveDays > 0 ? `${plural(leaveDays, 'day', 'days')} leave` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <TouchableOpacity style={homeCardStyles.row} activeOpacity={0.7} onPress={onPress}>
+      <View style={homeCardStyles.avatar}>
+        <Text style={homeCardStyles.avatarText}>{initialsOf(r)}</Text>
+      </View>
+      <View style={homeCardStyles.rowInfo}>
+        <Text style={homeCardStyles.rowName} numberOfLines={2}>
+          {r.employee_name}
+        </Text>
+        {detailed && !!role && <Text style={homeCardStyles.rowSub}>{role}</Text>}
+        <Text style={homeCardStyles.rowSub}>
+          {!detailed && role ? `${role} · ` : ''}
+          Present {r.days_present ?? 0} of {plural(days, 'day', 'days')}
+          {detailed ? ` · ${r.attendance_rate ?? 0}%` : ''}
+        </Text>
+        {detailed && !!extra && <Text style={homeCardStyles.rowSub}>{extra}</Text>}
+      </View>
+      {look && (
+        <Text style={[homeCardStyles.rowStatus, { color: look.color }]}>{look.text}</Text>
+      )}
+    </TouchableOpacity>
+  );
+};
+
+export const MyTeamSection: React.FC<Props> = ({
+  periodLabel,
+  periodShort,
+  selected,
+  includesToday,
+  onChoosePeriod,
+  pjpSummary,
+  valueSummary,
+  attendance,
+  apiParams,
+  today,
+  navigation,
+}) => {
   // ── Visits: all visits = planned visited + unplanned ──
   const planned = pjpSummary?.total_planned ?? 0;
   const visited = pjpSummary?.total_visited ?? 0;
@@ -142,27 +270,20 @@ export const MyTeamSection: React.FC<Props> = ({
   const shown = records.slice(0, ROWS_SHOWN);
 
   return (
-    <View style={styles.section}>
-      <View style={styles.card}>
-        {/* Title + period menu, one line */}
-        <View style={styles.titleRow}>
-          <Text style={styles.title}>My team</Text>
-          <TouchableOpacity
-            style={styles.periodBtn}
-            onPress={() => setMenuOpen(true)}
-            hitSlop={6}>
-            <Calendar size={13} color={C.accent} />
-            <Text style={styles.periodText} numberOfLines={1}>
-              {periodLabel}
-            </Text>
-            <ChevronDown size={14} color={C.textMuted} />
-          </TouchableOpacity>
-        </View>
+    <View style={homeCardStyles.section}>
+      <View style={homeCardStyles.card}>
+        <PeriodTitle
+          title="My team"
+          menuTitle="Show my team for"
+          periodLabel={periodLabel}
+          selected={selected}
+          onChoosePeriod={onChoosePeriod}
+        />
 
         {/* Three figures */}
-        <View style={styles.metricsRow}>
+        <View style={homeCardStyles.metricsRow}>
           <TouchableOpacity
-            style={[styles.metric, styles.metricWide]}
+            style={[homeCardStyles.metric, homeCardStyles.metricWide]}
             activeOpacity={0.7}
             onPress={() =>
               navigation.navigate('TeamPerformanceListScreen', {
@@ -171,23 +292,23 @@ export const MyTeamSection: React.FC<Props> = ({
                 mode: 'pjp',
               })
             }>
-            <Text style={styles.metricLabel}>Visits</Text>
-            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={homeCardStyles.metricLabel}>Visits</Text>
+            <Text style={homeCardStyles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
               {num(visited + unplanned)}
             </Text>
-            <Text style={styles.metricSub}>
+            <Text style={homeCardStyles.metricSub}>
               {num(visited)} of {num(planned)} planned · {num(unplanned)}{' '}
               unplanned
             </Text>
-            <View style={styles.bar}>
-              <View style={[styles.barFill, { width: pctWidth(visitPct) }]} />
+            <View style={homeCardStyles.bar}>
+              <View style={[homeCardStyles.barFill, { width: pctWidth(visitPct) }]} />
             </View>
           </TouchableOpacity>
 
-          <View style={styles.metricDivider} />
+          <View style={homeCardStyles.metricDivider} />
 
           <TouchableOpacity
-            style={[styles.metric, styles.metricWide]}
+            style={[homeCardStyles.metric, homeCardStyles.metricWide]}
             activeOpacity={0.7}
             onPress={() =>
               navigation.navigate('TeamPerformanceListScreen', {
@@ -196,37 +317,37 @@ export const MyTeamSection: React.FC<Props> = ({
                 mode: 'value',
               })
             }>
-            <Text style={styles.metricLabel}>Orders</Text>
-            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={homeCardStyles.metricLabel}>Orders</Text>
+            <Text style={homeCardStyles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
               {formatINRShort(so)}
             </Text>
-            <Text style={styles.metricSub}>
+            <Text style={homeCardStyles.metricSub}>
               {target > 0
                 ? `of ${formatINRShort(target)} target · ${orderPct}%`
                 : 'No target set'}
             </Text>
             {target > 0 && (
-              <View style={styles.bar}>
-                <View style={[styles.barFill, { width: pctWidth(orderPct) }]} />
+              <View style={homeCardStyles.bar}>
+                <View style={[homeCardStyles.barFill, { width: pctWidth(orderPct) }]} />
               </View>
             )}
           </TouchableOpacity>
 
-          <View style={styles.metricDivider} />
+          <View style={homeCardStyles.metricDivider} />
 
           <TouchableOpacity
-            style={styles.metric}
+            style={homeCardStyles.metric}
             activeOpacity={0.7}
             onPress={() =>
               navigation.navigate('TeamAttendanceListScreen', { apiParams, today })
             }>
-            <Text style={styles.metricLabel}>Present</Text>
-            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={homeCardStyles.metricLabel}>Present</Text>
+            <Text style={homeCardStyles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
               {includesToday
                 ? `${presentToday} of ${teamSize}`
                 : `${summary?.attendance_rate ?? 0}%`}
             </Text>
-            <Text style={styles.metricSub}>
+            <Text style={homeCardStyles.metricSub}>
               {includesToday ? 'today' : 'average'}
             </Text>
           </TouchableOpacity>
@@ -235,53 +356,31 @@ export const MyTeamSection: React.FC<Props> = ({
         {/* Team attendance, a list down the page */}
         {records.length > 0 && (
           <>
-            <View style={styles.sep} />
-            <Text style={styles.listTitle}>Team attendance · {periodShort}</Text>
-            {shown.map((r: any) => {
-              const look = includesToday ? todayLook(r.today_status) : null;
-              const days = Number(r.total_working_days) || 0;
-              return (
-                <TouchableOpacity
-                  key={r.employee_id}
-                  style={styles.row}
-                  activeOpacity={0.7}
-                  onPress={() =>
-                    navigation.navigate('TeamDetailScreen', {
-                      employee_id: r.employee_id,
-                      date: today,
-                    })
-                  }>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>{initialsOf(r)}</Text>
-                  </View>
-                  <View style={styles.rowInfo}>
-                    <Text style={styles.rowName} numberOfLines={2}>
-                      {r.employee_name}
-                    </Text>
-                    <Text style={styles.rowSub}>
-                      {r.role || r.designation ? `${r.role || r.designation} · ` : ''}
-                      Present {r.days_present ?? 0} of {days}{' '}
-                      {days === 1 ? 'day' : 'days'}
-                    </Text>
-                  </View>
-                  {look && (
-                    <Text style={[styles.rowStatus, { color: look.color }]}>
-                      {look.text}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
+            <View style={homeCardStyles.sep} />
+            <Text style={homeCardStyles.listTitle}>Team attendance · {periodShort}</Text>
+            {shown.map((r: any) => (
+              <TeamAttendanceRow
+                key={r.employee_id}
+                r={r}
+                includesToday={includesToday}
+                onPress={() =>
+                  navigation.navigate('TeamDetailScreen', {
+                    employee_id: r.employee_id,
+                    date: today,
+                  })
+                }
+              />
+            ))}
             {records.length > ROWS_SHOWN && (
               <TouchableOpacity
-                style={styles.viewAll}
+                style={homeCardStyles.viewAll}
                 onPress={() =>
                   navigation.navigate('TeamAttendanceListScreen', {
                     apiParams,
                     today,
                   })
                 }>
-                <Text style={styles.viewAllText}>View all ({records.length})</Text>
+                <Text style={homeCardStyles.viewAllText}>View all ({records.length})</Text>
                 <ChevronRight size={14} color={C.accent} />
               </TouchableOpacity>
             )}
@@ -289,53 +388,11 @@ export const MyTeamSection: React.FC<Props> = ({
         )}
       </View>
 
-      {/* Period menu */}
-      <Modal
-        visible={menuOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setMenuOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setMenuOpen(false)}>
-          <Pressable style={styles.menu}>
-            <Text style={styles.menuTitle}>Show my team for</Text>
-            <ScrollView style={{ maxHeight: 380 }}>
-              {months.map(m => {
-                const active =
-                  selected?.month === m.month && selected?.year === m.year;
-                return (
-                  <TouchableOpacity
-                    key={`${m.year}-${m.month}`}
-                    style={styles.menuItem}
-                    onPress={() => {
-                      setMenuOpen(false);
-                      onChoosePeriod({ kind: 'month', month: m.month, year: m.year });
-                    }}>
-                    <Text
-                      style={[styles.menuText, active && styles.menuTextActive]}>
-                      {m.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-              <TouchableOpacity
-                style={styles.menuItem}
-                onPress={() => {
-                  setMenuOpen(false);
-                  onChoosePeriod({ kind: 'dates' });
-                }}>
-                <Text style={[styles.menuText, !selected && styles.menuTextActive]}>
-                  Choose dates…
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+export const homeCardStyles = StyleSheet.create({
   section: { paddingHorizontal: 16, paddingTop: 10, marginBottom: 10 },
   card: {
     backgroundColor: C.white,

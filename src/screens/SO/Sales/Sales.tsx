@@ -20,8 +20,8 @@ import RecentTeamSaleScreen from './RecentTeamSaleScreen';
 import RecentSaleScreen from './RecentSaleScreen';
 import PageHeader from '../../../components/ui/PageHeader';
 import {useGetSalesRepotsQuery} from '../../../features/base/base-api';
+import {useHasTeam} from '../../../hooks/useHasTeam';
 import AsmDashboard from './AsmDashboardScreen';
-import {useAppSelector} from '../../../store/hook';
 import {salesRangeLabel} from '../../../components/SO/Sales/SalesSummaryCards';
 
 const {width} = Dimensions.get('window');
@@ -41,17 +41,14 @@ const SalesScreen = ({navigation, route}: Props) => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [index, setIndex] = React.useState(0);
   const scrollY = useRef(new Animated.Value(0)).current;
-  const employee = useAppSelector(
-    state => state?.persistedReducer?.authSlice?.employee,
-  );
 
-  const isAsm =
-    employee?.designation === 'ASM' ||
-    employee?.designation === 'Area Sales Executive' ||
-    employee?.designation === 'ASE' ||
-    employee?.designation === 'RSM';
+  // Dashboard, Individual and Team for someone with a team; only Individual
+  // (no tab bar) for someone without one: the other tabs would be all zeros.
+  const {hasTeam, known: teamKnown} = useHasTeam();
+  const isAsm = hasTeam;
 
   const isTeamTab = isAsm ? index === 2 : index === 1;
+  const isSelfTab = isAsm ? index === 1 : index === 0;
   const isDashboardTab = isAsm && index === 0;
 
   // Team tab dates. Default: 1st of this month to today.
@@ -59,6 +56,11 @@ const SalesScreen = ({navigation, route}: Props) => {
     moment().startOf('month').format('YYYY-MM-DD'),
   );
   const [teamTo, setTeamTo] = useState(() => moment().format('YYYY-MM-DD'));
+  // Individual tab dates, the same default.
+  const [selfFrom, setSelfFrom] = useState(() =>
+    moment().startOf('month').format('YYYY-MM-DD'),
+  );
+  const [selfTo, setSelfTo] = useState(() => moment().format('YYYY-MM-DD'));
 
   // currentData is only the result for the current args, so switching tabs
   // shows the loader instead of the previous tab's rows.
@@ -74,16 +76,13 @@ const SalesScreen = ({navigation, route}: Props) => {
       : index === 0
       ? 'self'
       : 'team_include_self',
-    // Team tab only; its Orders / Value cards follow these dates.
+    // Each tab sends its own dates; its cards and list follow them.
     ...(isTeamTab ? { from_date: teamFrom, to_date: teamTo } : {}),
-  }, {skip: isDashboardTab});
+    ...(isSelfTab ? { from_date: selfFrom, to_date: selfTo } : {}),
+  }, {skip: !teamKnown || isDashboardTab});
 
   // Each tab shows the figures of its own call, with whose and which dates.
-  const range = data?.message?.date_range;
-  const individualPeriod = salesRangeLabel(
-    range?.from ?? moment().startOf('month').format('YYYY-MM-DD'),
-    range?.to ?? moment().format('YYYY-MM-DD'),
-  );
+  const individualPeriod = salesRangeLabel(selfFrom, selfTo);
   const teamPeriod = salesRangeLabel(teamFrom, teamTo);
 
   const onRefresh = useCallback(async () => {
@@ -99,13 +98,16 @@ const SalesScreen = ({navigation, route}: Props) => {
   }, [refetch, isDashboardTab]);
 
   const listData = data?.message?.data || [];
-  const isListLoading = isFetching && !data;
+  const isListLoading = !teamKnown || (isFetching && !data);
 
   useEffect(() => {
-    if (initialIndex !== undefined) {
+    if (initialIndex !== undefined && hasTeam) {
       setIndex(initialIndex);
     }
-  }, [initialIndex]);
+    if (teamKnown && !hasTeam) {
+      setIndex(0);
+    }
+  }, [initialIndex, hasTeam, teamKnown]);
 
   return (
     <SafeAreaView
@@ -128,7 +130,8 @@ const SalesScreen = ({navigation, route}: Props) => {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }>
-        <View style={styles.tabSection}>
+        <View style={hasTeam ? styles.tabSection : undefined}>
+          {hasTeam && (
           <Tab
             value={index}
             onChange={e => setIndex(e)}
@@ -191,6 +194,7 @@ const SalesScreen = ({navigation, route}: Props) => {
               })}
             />
           </Tab>
+          )}
         </View>
         {/* Conditionally rendered tab content */}
         {(() => {
@@ -205,6 +209,12 @@ const SalesScreen = ({navigation, route}: Props) => {
                     data={listData}
                     isLoading={isListLoading}
                     periodLabel={individualPeriod}
+                    fromDate={selfFrom}
+                    toDate={selfTo}
+                    onChangeDates={(f, t) => {
+                      setSelfFrom(f);
+                      setSelfTo(t);
+                    }}
                   />
                 );
               case 2:
@@ -235,6 +245,12 @@ const SalesScreen = ({navigation, route}: Props) => {
                     data={listData}
                     isLoading={isListLoading}
                     periodLabel={individualPeriod}
+                    fromDate={selfFrom}
+                    toDate={selfTo}
+                    onChangeDates={(f, t) => {
+                      setSelfFrom(f);
+                      setSelfTo(t);
+                    }}
                   />
                 );
               case 1:

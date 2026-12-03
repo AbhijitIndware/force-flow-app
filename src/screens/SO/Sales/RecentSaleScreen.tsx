@@ -11,6 +11,7 @@ import { Size } from '../../../utils/fontSize';
 import { windowHeight, formatINR} from '../../../utils/utils';
 import { EmployeeData } from '../../../types/baseType';
 import SalesSummaryCards from '../../../components/SO/Sales/SalesSummaryCards';
+import DateRangeBar from '../../../components/SO/Sales/DateRangeBar';
 
 type Props = {
   navigation: any;
@@ -18,6 +19,9 @@ type Props = {
   isLoading: boolean;
   /** Dates of the list, e.g. "1 Dec – 2 Dec 2026". */
   periodLabel: string;
+  fromDate: string;
+  toDate: string;
+  onChangeDates: (from: string, to: string) => void;
 };
 
 // ── Initials helper ───────────────────────────────────────────────────────────
@@ -95,12 +99,20 @@ const SaleCard = ({ item, index }: { item: EmployeeData; index: number }) => {
 };
 
 // ── Main screen ───────────────────────────────────────────────────────────────
-const RecentSaleScreen = ({ data, isLoading, periodLabel }: Props) => {
+const RecentSaleScreen = ({
+  data,
+  isLoading,
+  periodLabel,
+  fromDate,
+  toDate,
+  onChangeDates,
+}: Props) => {
   // The person's own orders: count and total of the rows listed below.
   const orders = data.reduce((n, r) => n + (Number(r.total_orders) || 0), 0);
   const value = data.reduce((n, r) => n + (Number(r.total_value) || 0), 0);
   return (
     <View style={styles.root}>
+      <DateRangeBar from={fromDate} to={toDate} onChange={onChangeDates} />
       <SalesSummaryCards
         orders={orders}
         value={value}
@@ -114,7 +126,7 @@ const RecentSaleScreen = ({ data, isLoading, periodLabel }: Props) => {
         </View>
       ) : data.length === 0 ? (
         <View style={styles.centered}>
-          <Text style={styles.emptyText}>You have no orders of your own this month</Text>
+          <Text style={styles.emptyText}>You have no orders of your own in this period</Text>
         </View>
       ) : (
         <View style={{ paddingBottom: 30, paddingTop: 4 }}>

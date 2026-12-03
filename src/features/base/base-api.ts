@@ -104,6 +104,7 @@ import {
   RGetPjpReopenRequests,
   IDecidePjpReopen,
   RDecidePjpReopen,
+  MyMonthResponse,
 } from '../../types/baseType';
 import {
   RGetLeaveBalances,
@@ -1093,6 +1094,21 @@ export const baseApi = createApi({
       providesTags: ['Attendance'],
     }),
 
+    // "My month" on Home for someone without a team: their own visits,
+    // orders and attendance for a month or dates. Lives in
+    // salesforce_automation only (not salesforce_management).
+    getMyMonth: builder.query<
+      { message: MyMonthResponse },
+      { month?: number; year?: number; from_date?: string; to_date?: string }
+    >({
+      query: params => ({
+        url: `/method/salesforce_automation.api.asm_dashboard.api_get_my_month`,
+        method: 'GET',
+        params,
+      }),
+      providesTags: ['Attendance'],
+    }),
+
     // API 10 — Daily PJP Tab
     getAsmDailyPjpTab: builder.query<
       {
@@ -1991,6 +2007,7 @@ export const {
   useGetAsmOrderStatusQuery,
   useGetAsmTeamPerformanceQuery,
   useGetAsmAttendanceTabQuery,
+  useGetMyMonthQuery,
   useGetAsmDailyPjpTabQuery,
   useGetAsmPjpTargetVsAchievementQuery,
   useGetAsmTargetVsAchievementQuery,

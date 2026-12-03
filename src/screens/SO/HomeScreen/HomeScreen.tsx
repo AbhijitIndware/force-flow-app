@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   RefreshControl,
   SafeAreaView,
   ScrollView,
@@ -36,10 +37,7 @@ import {
   useGetProdCountQuery,
   useStartPjpMutation,
   useEndPjpMutation,
-  useGetEmployeeTargetsQuery,
-  useGetTargetAchievementSummaryQuery,
-  useGetSoStatsQuery,
-  useGetDdnStatsQuery,
+  useGetMyMonthQuery,
   useGetActivityCheckInStatusQuery,
   useActivityCheckOutMutation,
   usePjpInitializeMutation,
@@ -50,21 +48,18 @@ import {
 import LoadingScreen from '../../../components/ui/LoadingScreen';
 import { HeaderSection } from '../../../components/SO/HomeScreen/HeaderSection';
 import { StatsOverview } from '../../../components/SO/HomeScreen/StatsOverview';
-import { FilterSection } from '../../../components/SO/HomeScreen/FilterSection';
-import { TeamAttendance } from '../../../components/SO/HomeScreen/TeamAttendance';
-import { TeamPerformance } from '../../../components/SO/HomeScreen/TeamPerformance';
 import {
   MyTeamSection,
   MyTeamPeriodChoice,
 } from '../../../components/SO/HomeScreen/MyTeamSection';
+import { MyMonthSection } from '../../../components/SO/HomeScreen/MyMonthSection';
+import { useHasTeam } from '../../../hooks/useHasTeam';
 import { ActivityCheckInBlock } from '../../../components/SO/HomeScreen/ActivityCheckInBlock';
 import { QuickLinks } from '../../../components/SO/HomeScreen/QuickLinks';
 import { ClaimsSection } from '../../../components/SO/HomeScreen/ClaimsSection';
 import LateCheckinApprovalLink from '../../../components/SO/HomeScreen/LateCheckinApprovalLink';
 import PjpReopenApprovalLink from '../../../components/SO/HomeScreen/PjpReopenApprovalLink';
 import { CheckoutConfirmModal } from '../../../components/SO/HomeScreen/CheckoutConfirmModal';
-import { MonthPickerModal } from '../../../components/SO/HomeScreen/MonthPickerModal';
-import { YearPickerModal } from '../../../components/SO/HomeScreen/YearPickerModal';
 import { BookOpen } from 'lucide-react-native';
 import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
@@ -80,7 +75,7 @@ type NavigationProp = NativeStackNavigationProp<
   'HomeScreen'
 >;
 type Props = { navigation: NavigationProp; route: any };
-type FilterMode = 'month' | 'month_range' | 'date_range';
+type FilterMode = 'month' | 'date_range';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -158,10 +153,6 @@ const HomeScreen = ({ navigation }: Props) => {
   const [filterMode, setFilterMode] = useState<FilterMode>('month');
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [selectedYear, setSelectedYear] = useState(currentYear);
-  const [fromMonth, setFromMonth] = useState(
-    currentMonth > 1 ? currentMonth - 1 : 1,
-  );
-  const [toMonth, setToMonth] = useState(currentMonth);
   const [startDate, setStartDate] = useState(
     new Date(currentYear, currentMonth - 1, 1),
   );
@@ -170,11 +161,21 @@ const HomeScreen = ({ navigation }: Props) => {
   const [pickingType, setPickingType] = useState<'start' | 'end'>('start');
   // "Choose dates…" on My team: after From, ask for To straight away.
   const [chainEndPick, setChainEndPick] = useState(false);
-  const [showMonthModal, setShowMonthModal] = useState(false);
-  const [showYearModal, setShowYearModal] = useState(false);
-  const [monthPickerTarget, setMonthPickerTarget] = useState<
-    'single' | 'from' | 'to'
-  >('single');
+
+  // Home always opens on the current month: on start, and whenever the app
+  // comes back to the front (it may have sat in the background for weeks).
+  const appState = useRef(AppState.currentState);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', next => {
+      if (appState.current.match(/inactive|background/) && next === 'active') {
+        setFilterMode('month');
+        setSelectedMonth(moment().month() + 1);
+        setSelectedYear(moment().year());
+      }
+      appState.current = next;
+    });
+    return () => sub.remove();
+  }, []);
 
   // ── Computed date params ─────────────────────────────────────────────────────
   // Single source of truth for from/to dates used by SO, DDN, and summary queries
@@ -197,28 +198,19 @@ const HomeScreen = ({ navigation }: Props) => {
     };
   }, [filterMode, selectedMonth, selectedYear, startDate, endDate]);
 
-  // Params for attendance/pjp/value-target queries (support month_range too)
-  const apiParams = useMemo(() => {
-    const base = { employee: employee?.id as string };
-    if (filterMode === 'month')
-      return { ...base, month: selectedMonth, year: selectedYear };
-    if (filterMode === 'month_range')
-      return {
-        ...base,
-        from_month: fromMonth,
-        to_month: toMonth,
-        year: selectedYear,
-      };
-    return { ...base, ...dateRangeParams };
-  }, [
-    filterMode,
-    selectedMonth,
-    selectedYear,
-    fromMonth,
-    toMonth,
-    dateRangeParams,
-    employee,
-  ]);
+  // The period for My team / My month: a month, or dates.
+  const periodParams = useMemo(
+    () =>
+      filterMode === 'month'
+        ? { month: selectedMonth, year: selectedYear }
+        : dateRangeParams,
+    [filterMode, selectedMonth, selectedYear, dateRangeParams],
+  );
+  // Params for attendance/pjp/value-target queries
+  const apiParams = useMemo(
+    () => ({ employee: employee?.id as string, ...periodParams }),
+    [periodParams, employee],
+  );
 
   // ── Queries ──────────────────────────────────────────────────────────────────
   const {
@@ -248,37 +240,28 @@ const HomeScreen = ({ navigation }: Props) => {
       refetchOnMountOrArgChange: true,
     });
 
+  // My team or My month: the same team check as the Sales screen.
+  const { hasTeam, known: attendanceKnown } = useHasTeam();
+
   const { data: attendanceData, refetch: refetchAttendance } =
-    useGetAsmAttendanceTabQuery(apiParams, { skip: !employee?.id });
+    useGetAsmAttendanceTabQuery(apiParams, {
+      skip: !employee?.id || !hasTeam,
+    });
 
   const { data: pjpTargetData, refetch: refetchPjpTarget } =
-    useGetAsmPjpTargetVsAchievementQuery(apiParams, { skip: !employee?.id });
+    useGetAsmPjpTargetVsAchievementQuery(apiParams, {
+      skip: !employee?.id || !hasTeam,
+    });
 
   const { data: valueTargetData, refetch: refetchValueTarget } =
-    useGetAsmTargetVsAchievementQuery(apiParams, { skip: !employee?.id });
-
-  const { data: soStatsData, refetch: refetchSoStats } = useGetSoStatsQuery(
-    dateRangeParams,
-    { skip: !employee?.id },
-  );
-
-  const { data: ddnData, refetch: refetchDdnStats } = useGetDdnStatsQuery(
-    dateRangeParams,
-    { skip: !employee?.id },
-  );
-
-  const { data: employeeTargetsData, refetch: refetchEmployeeTargets } =
-    useGetEmployeeTargetsQuery(
-      { month: selectedMonth, year: selectedYear },
-      { skip: !employee?.id || !isSoOrIsr },
-    );
-
-  // Managers: the target next to the team's achievement is the team total
-  // (sum of their team's targets). No `employee` → team aggregate on the server.
-  const { data: teamTargetData, refetch: refetchTeamTarget } =
-    useGetTargetAchievementSummaryQuery(dateRangeParams, {
-      skip: !employee?.id || isSoOrIsr,
+    useGetAsmTargetVsAchievementQuery(apiParams, {
+      skip: !employee?.id || !hasTeam,
     });
+
+  const { data: myMonthData, refetch: refetchMyMonth } = useGetMyMonthQuery(
+    periodParams,
+    { skip: !employee?.id || !attendanceKnown || hasTeam },
+  );
 
   // ── Mutations ────────────────────────────────────────────────────────────────
   const [pjpInitialize, { data: pjpInitData }] = usePjpInitializeMutation();
@@ -318,23 +301,8 @@ const HomeScreen = ({ navigation }: Props) => {
     isLocationTrackerFetching || !locationTrackerData?.message?.data?.enabled;
 
   const pjpSummary = pjpTargetData?.message?.summary;
-  const ddnStats = ddnData?.message;
-  const targetSource = isSoOrIsr
-    ? employeeTargetsData?.message
-    : teamTargetData?.message;
-  const salesTarget = targetSource?.sales_target ?? 0;
-  const ddnTarget = targetSource?.ddn_target ?? 0;
-  const soAchievement = soStatsData?.message?.value ?? 0;
-  const soPct =
-    salesTarget > 0
-      ? parseFloat(((soAchievement / salesTarget) * 100).toFixed(2))
-      : 0;
-  const ddnPct =
-    ddnTarget > 0
-      ? parseFloat((((ddnStats?.value ?? 0) / ddnTarget) * 100).toFixed(2))
-      : 0;
 
-  // ── My team (managers) ───────────────────────────────────────────────────────
+  // ── My team / My month ───────────────────────────────────────────────────────
   const periodIncludesToday =
     dateRangeParams.from_date <= TODAY && TODAY <= dateRangeParams.to_date;
   const myTeamLabels = useMemo(() => {
@@ -374,14 +342,14 @@ const HomeScreen = ({ navigation }: Props) => {
       setRefreshing(false);
       pjpInitialize();
       refetchProdCount();
-      refetchAttendance();
-      refetchPjpTarget();
-      refetchValueTarget();
+      if (hasTeam) {
+        refetchAttendance();
+        refetchPjpTarget();
+        refetchValueTarget();
+      } else if (attendanceKnown) {
+        refetchMyMonth();
+      }
       refetchLocationTracker();
-      refetchDdnStats();
-      refetchSoStats();
-      if (isSoOrIsr) refetchEmployeeTargets();
-      else refetchTeamTarget();
       refetchActivityStatus();
       refetchPjpWorkflow();
       refetchDirectAttendance();
@@ -394,11 +362,9 @@ const HomeScreen = ({ navigation }: Props) => {
     refetchPjpTarget,
     refetchValueTarget,
     refetchLocationTracker,
-    refetchDdnStats,
-    refetchSoStats,
-    refetchEmployeeTargets,
-    refetchTeamTarget,
-    isSoOrIsr,
+    refetchMyMonth,
+    hasTeam,
+    attendanceKnown,
     refetchActivityStatus,
     refetchPjpWorkflow,
   ]);
@@ -562,19 +528,6 @@ const HomeScreen = ({ navigation }: Props) => {
     }
   };
 
-  // ── Picker handlers ──────────────────────────────────────────────────────────
-  const handleMonthSelect = (mValue: number) => {
-    if (monthPickerTarget === 'single') setSelectedMonth(mValue);
-    else if (monthPickerTarget === 'from') setFromMonth(mValue);
-    else setToMonth(mValue);
-    setShowMonthModal(false);
-  };
-
-  const handleYearSelect = (year: number) => {
-    setSelectedYear(year);
-    setShowYearModal(false);
-  };
-
   // ── Effects ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (isFocused) pjpInitialize();
@@ -663,24 +616,6 @@ const HomeScreen = ({ navigation }: Props) => {
 
           <StatsOverview prodData={prodData} />
 
-          {isSoOrIsr && (
-          <FilterSection
-            filterMode={filterMode}
-            setFilterMode={setFilterMode}
-            selectedMonth={selectedMonth}
-            selectedYear={selectedYear}
-            fromMonth={fromMonth}
-            toMonth={toMonth}
-            startDate={startDate}
-            endDate={endDate}
-            setMonthPickerTarget={setMonthPickerTarget}
-            setShowMonthModal={setShowMonthModal}
-            setShowYearModal={setShowYearModal}
-            setPickingType={setPickingType}
-            setShowDatePicker={setShowDatePicker}
-          />
-          )}
-
           {showDatePicker && (
             <DateTimePicker
               value={pickingType === 'start' ? startDate : endDate}
@@ -709,24 +644,6 @@ const HomeScreen = ({ navigation }: Props) => {
             />
           )}
 
-          <MonthPickerModal
-            visible={showMonthModal}
-            monthPickerTarget={monthPickerTarget}
-            selectedMonth={selectedMonth}
-            fromMonth={fromMonth}
-            toMonth={toMonth}
-            onSelectMonth={handleMonthSelect}
-            onClose={() => setShowMonthModal(false)}
-          />
-
-          <YearPickerModal
-            visible={showYearModal}
-            selectedYear={selectedYear}
-            currentYear={currentYear}
-            onSelectYear={handleYearSelect}
-            onClose={() => setShowYearModal(false)}
-          />
-
           <CheckoutConfirmModal
             visible={checkoutModalVisible}
             checkoutPayload={checkoutPayload}
@@ -737,54 +654,40 @@ const HomeScreen = ({ navigation }: Props) => {
             onConfirm={confirmCheckOut}
           />
 
-          {isSoOrIsr ? (
-            <>
-            <TeamAttendance
-              attendanceData={attendanceData}
-              filterMode={filterMode}
-              selectedMonth={selectedMonth}
-              startDate={startDate}
-              endDate={endDate}
-              today={TODAY}
-              navigation={navigation}
-            />
-
-            <TeamPerformance
-              filterMode={filterMode}
-              selectedMonth={selectedMonth}
-              startDate={startDate}
-              endDate={endDate}
-              pjpSummary={pjpSummary}
-              apiParams={apiParams}
-              today={TODAY}
-              soAchievement={soAchievement}
-              salesTarget={salesTarget}
-              soPct={soPct}
-              ddnStats={ddnStats}
-              ddnTarget={ddnTarget}
-              ddnPct={ddnPct}
-              navigation={navigation}
-            />
-            </>
-          ) : (
-            <MyTeamSection
-              periodLabel={myTeamLabels.label}
-              periodShort={myTeamLabels.short}
-              selected={
-                filterMode === 'month'
-                  ? { month: selectedMonth, year: selectedYear }
-                  : undefined
-              }
-              includesToday={periodIncludesToday}
-              onChoosePeriod={handleChooseTeamPeriod}
-              pjpSummary={pjpSummary}
-              valueSummary={valueTargetData?.message?.summary}
-              attendance={attendanceData?.message}
-              apiParams={apiParams}
-              today={TODAY}
-              navigation={navigation}
-            />
-          )}
+          {/* My team for someone with a team; My month for everyone else
+              (SO, ISR, an ASE with no one under them). */}
+          {attendanceKnown &&
+            (hasTeam ? (
+              <MyTeamSection
+                periodLabel={myTeamLabels.label}
+                periodShort={myTeamLabels.short}
+                selected={
+                  filterMode === 'month'
+                    ? { month: selectedMonth, year: selectedYear }
+                    : undefined
+                }
+                includesToday={periodIncludesToday}
+                onChoosePeriod={handleChooseTeamPeriod}
+                pjpSummary={pjpSummary}
+                valueSummary={valueTargetData?.message?.summary}
+                attendance={attendanceData?.message}
+                apiParams={apiParams}
+                today={TODAY}
+                navigation={navigation}
+              />
+            ) : (
+              <MyMonthSection
+                periodLabel={myTeamLabels.label}
+                selected={
+                  filterMode === 'month'
+                    ? { month: selectedMonth, year: selectedYear }
+                    : undefined
+                }
+                includesToday={periodIncludesToday}
+                onChoosePeriod={handleChooseTeamPeriod}
+                data={myMonthData?.message}
+              />
+            ))}
 
           {/* <ActivityCheckInBlock pjpState={pjpState} navigation={navigation} /> */}
 

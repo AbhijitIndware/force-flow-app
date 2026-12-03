@@ -2131,6 +2131,8 @@ type AsmAttendanceRecord = {
   total_working_days: number;
   days_present: number;
   days_absent: number;
+  half_days?: number;
+  leave_days?: number;
   attendance_rate: number;
   /** When the period includes today: Present, Half Day, Work From Home,
    *  On Leave, Off or "Not checked in". */
@@ -2161,6 +2163,34 @@ export type AsmAttendanceResponse = {
   period: AttendancePeriod;
   summary: AttendanceSummary;
   records: AsmAttendanceRecord[];
+};
+
+// ─── My month (Home for someone without a team) ─────────────────────────────
+
+export type MyMonthResponse = {
+  success: boolean;
+  visits?: {
+    planned?: number;
+    planned_visited?: number;
+    unplanned?: number;
+    all_visits?: number;
+  };
+  orders?: {
+    approved?: number;
+    value?: number;
+    waiting_for_approval?: number;
+    waiting_value?: number;
+    target?: number;
+    achievement_pct?: number;
+  };
+  attendance?: {
+    working_days?: number;
+    days_present?: number;
+    days_absent?: number;
+    leave_days?: number;
+    attendance_rate?: number;
+    today_status?: string | null;
+  };
 };
 
 // ─── Target vs Achievement — Types ───────────────────────────────────────────
