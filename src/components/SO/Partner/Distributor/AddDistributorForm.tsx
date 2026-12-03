@@ -117,9 +117,14 @@ const AddDistributorForm: React.FC<Props> = ({
       <ReusableInput
         label="Contact Person (optional)"
         value={values.contact_person}
-        onChangeText={handleChange('contact_person')}
+        // Digits only, at most 10.
+        onChangeText={t =>
+          setFieldValue('contact_person', t.replace(/\D/g, '').slice(0, 10))
+        }
         onBlur={() => handleBlur('contact_person')}
         error={err('contact_person')}
+        keyboardType="number-pad"
+        maxLength={10}
       />
 
       {/* Mobile and Email (2 columns) */}

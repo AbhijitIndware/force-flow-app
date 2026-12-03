@@ -16,7 +16,7 @@ export const distributorSchema = Yup.object().shape({
   distributor_name: Yup.string()
     .required('Distributor name is required')
     .test('no-forbidden-chars', 'Distributor name cannot contain <, >, -, {, }, [, ], or control characters', forbiddenNameTest),
-  contact_person: Yup.string(),
+  contact_person: Yup.string().matches(/^[0-9]{0,10}$/, 'Up to 10 digits only'),
   mobile: Yup.string()
     .required('Mobile number is required')
     .matches(/^[0-9]{10}$/, 'Enter a 10-digit mobile number'),

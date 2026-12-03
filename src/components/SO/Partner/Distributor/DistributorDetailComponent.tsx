@@ -37,12 +37,14 @@ const DistributorDetailComponent = ({distributor: d, navigation}: Props) => {
   return (
     <View style={styles.container}>
       {/* ---------- Header Card ---------- */}
-      <View style={styles.headerCard}>
-        <Text style={styles.distributorName}>{d.distributor_name}</Text>
-        {d.can_edit === true && (
+      {d.can_edit === true && (
+        <View style={styles.headerCard}>
+          <Text style={styles.distributorName}>
+            Update {d.distributor_name}
+          </Text>
           <TouchableOpacity
             style={styles.editBtn}
-            accessibilityLabel="Update Distributor"
+            accessibilityLabel="Edit Distributor"
             onPress={() =>
               navigation.navigate('AddDistributorScreen', {
                 distributorId: d.name,
@@ -50,8 +52,8 @@ const DistributorDetailComponent = ({distributor: d, navigation}: Props) => {
             }>
             <Icon name="edit" size={20} color={Colors.white} />
           </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
 
       <Section title="Basic Info" icon="business">
         <Row label="Name" value={d.distributor_name} />

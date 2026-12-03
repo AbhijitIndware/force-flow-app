@@ -1,7 +1,7 @@
 import React from 'react';
-import { Text, View } from 'react-native';
-import { formatINRShort } from '../../../utils/utils';
-import { MyMonthResponse } from '../../../types/baseType';
+import {StyleSheet, Text, View} from 'react-native';
+import {formatINRShort} from '../../../utils/utils';
+import {MyMonthResponse} from '../../../types/baseType';
 import {
   MyTeamPeriodChoice,
   PeriodTitle,
@@ -17,7 +17,7 @@ interface Props {
   /** "December 2026" or "1 Dec – 15 Dec 2026". */
   periodLabel: string;
   /** The month chosen, when a whole month is chosen. */
-  selected?: { month: number; year: number };
+  selected?: {month: number; year: number};
   /** The period includes today: show today's status under Present. */
   includesToday: boolean;
   onChoosePeriod: (choice: MyTeamPeriodChoice) => void;
@@ -65,58 +65,96 @@ export const MyMonthSection: React.FC<Props> = ({
         />
 
         <View style={styles.metricsRow}>
-          <View style={[styles.metric, styles.metricWide]}>
+          {/* Visits: all visits; planned visited of planned; unplanned. */}
+          <View style={local.col}>
             <Text style={styles.metricLabel}>Visits</Text>
-            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
+            <Text
+              style={styles.metricValue}
+              numberOfLines={1}
+              adjustsFontSizeToFit>
               {num(allVisits)}
             </Text>
-            <Text style={styles.metricSub}>
-              {num(plannedVisited)} of {num(planned)} planned · {num(unplanned)}{' '}
-              unplanned
+            <Text style={styles.metricSub} numberOfLines={1}>
+              {num(plannedVisited)} of {num(planned)} planned
             </Text>
-            <View style={styles.bar}>
-              <View style={[styles.barFill, { width: pctWidth(visitPct) }]} />
-            </View>
-          </View>
-
-          <View style={styles.metricDivider} />
-
-          <View style={[styles.metric, styles.metricWide]}>
-            <Text style={styles.metricLabel}>Orders</Text>
-            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
-              {formatINRShort(value)}
+            <Text style={styles.metricSub} numberOfLines={1}>
+              {num(unplanned)} unplanned
             </Text>
-            <Text style={styles.metricSub}>
-              {target > 0
-                ? `of ${formatINRShort(target)} target · ${orderPct}%`
-                : 'No target set'}
-              {waiting > 0 ? `\n+ ${num(waiting)} waiting for approval` : ''}
-            </Text>
-            {target > 0 && (
-              <View style={styles.bar}>
-                <View style={[styles.barFill, { width: pctWidth(orderPct) }]} />
-              </View>
+            {planned > 0 && (
+              <>
+                <View style={local.spacer} />
+                <View style={[styles.bar, local.barBottom]}>
+                  <View style={[styles.barFill, {width: pctWidth(visitPct)}]} />
+                </View>
+              </>
             )}
           </View>
 
           <View style={styles.metricDivider} />
 
-          <View style={styles.metric}>
+          {/* Orders: approved value against the target. */}
+          <View style={local.col}>
+            <Text style={styles.metricLabel}>Orders</Text>
+            <Text
+              style={styles.metricValue}
+              numberOfLines={1}
+              adjustsFontSizeToFit>
+              {formatINRShort(value)}
+            </Text>
+            {target > 0 ? (
+              <>
+                <Text style={styles.metricSub} numberOfLines={1}>
+                  of {formatINRShort(target)} target
+                </Text>
+                <Text style={styles.metricSub} numberOfLines={1}>
+                  {orderPct}% achieved
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.metricSub} numberOfLines={1}>
+                No target set
+              </Text>
+            )}
+            {waiting > 0 && (
+              <Text style={[styles.metricSub, local.waiting]} numberOfLines={2}>
+                + {num(waiting)} waiting for approval
+              </Text>
+            )}
+            {target > 0 && (
+              <>
+                <View style={local.spacer} />
+                <View style={[styles.bar, local.barBottom]}>
+                  <View style={[styles.barFill, {width: pctWidth(orderPct)}]} />
+                </View>
+              </>
+            )}
+          </View>
+
+          <View style={styles.metricDivider} />
+
+          {/* Present: days present of working days; today's status, or the
+              rate for a past period. */}
+          <View style={local.col}>
             <Text style={styles.metricLabel}>Present</Text>
-            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>
+            <Text
+              style={styles.metricValue}
+              numberOfLines={1}
+              adjustsFontSizeToFit>
               {daysPresent} of {workingDays}
             </Text>
-            <Text style={styles.metricSub}>
-              {workingDays === 1 ? 'day' : 'days'}
+            <Text style={styles.metricSub} numberOfLines={1}>
+              {workingDays === 1 ? 'day' : 'days'} present
             </Text>
             {look ? (
-              <Text style={[styles.metricSub, { color: look.color }]}>
+              <Text
+                style={[styles.metricSub, {color: look.color}]}
+                numberOfLines={2}>
                 {look.text}
               </Text>
             ) : (
               !includesToday && (
-                <Text style={styles.metricSub}>
-                  {data?.attendance?.attendance_rate ?? 0}%
+                <Text style={styles.metricSub} numberOfLines={1}>
+                  {data?.attendance?.attendance_rate ?? 0}% attendance
                 </Text>
               )
             )}
@@ -126,3 +164,12 @@ export const MyMonthSection: React.FC<Props> = ({
     </View>
   );
 };
+
+const local = StyleSheet.create({
+  // Three equal columns; a bar, when shown, sits at the bottom so the bars
+  // line up across columns.
+  col: {flex: 1, gap: 2, minWidth: 0},
+  spacer: {flexGrow: 1, minHeight: 4},
+  barBottom: {marginTop: 0},
+  waiting: {color: '#D97706'},
+});
