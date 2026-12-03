@@ -299,7 +299,7 @@ export const getStoreLabel = (item: any) => {
   return label;
 };
 
-export const APP_VERSION = '7.0.0';
+export const APP_VERSION = '7.1.0';
 
 /**
  * Rupee amount with Indian commas and at most 2 decimals, e.g.
@@ -321,20 +321,31 @@ export const formatINR = (
 export const formatINRShort = (value?: number | string | null): string => {
   const n = Number(value) || 0;
   const abs = Math.abs(n);
-  if (abs >= 1e7) {return `₹${(n / 1e7).toFixed(2)} Cr`;}
-  if (abs >= 1e5) {return `₹${(n / 1e5).toFixed(2)} L`;}
+  if (abs >= 1e7) {
+    return `₹${(n / 1e7).toFixed(2)} Cr`;
+  }
+  if (abs >= 1e5) {
+    return `₹${(n / 1e5).toFixed(2)} L`;
+  }
   return formatINR(Math.round(n));
 };
 
 const toSeconds = (t?: string | null): number | null => {
-  const m = /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AaPp][Mm])?\s*$/.exec(
-    t ?? '',
-  );
-  if (!m) {return null;}
+  const m =
+    /^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AaPp][Mm])?\s*$/.exec(
+      t ?? '',
+    );
+  if (!m) {
+    return null;
+  }
   let h = Number(m[1]);
   const ap = m[4]?.toUpperCase();
-  if (ap === 'PM' && h < 12) {h += 12;}
-  if (ap === 'AM' && h === 12) {h = 0;}
+  if (ap === 'PM' && h < 12) {
+    h += 12;
+  }
+  if (ap === 'AM' && h === 12) {
+    h = 0;
+  }
   return h * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
 };
 
@@ -350,10 +361,16 @@ export const formatVisitDuration = (
 ): string | null => {
   const a = toSeconds(checkIn);
   const b = toSeconds(checkOut);
-  if (a === null || b === null || b < a) {return fallback || null;}
+  if (a === null || b === null || b < a) {
+    return fallback || null;
+  }
   const secs = b - a;
-  if (secs < 60) {return `${secs}s`;}
+  if (secs < 60) {
+    return `${secs}s`;
+  }
   const mins = Math.round(secs / 60);
-  if (mins < 60) {return `${mins}m`;}
+  if (mins < 60) {
+    return `${mins}m`;
+  }
   return `${Math.floor(mins / 60)}h ${mins % 60}m`;
 };
