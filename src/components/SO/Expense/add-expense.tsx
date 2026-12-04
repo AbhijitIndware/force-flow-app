@@ -753,7 +753,7 @@ const AddExpenseComponent = ({
               ]}
               onPress={handleRecallClaim}
               disabled={loading}>
-              <Text style={styles.actionBtnText}>Edit</Text>
+              <Text style={styles.actionBtnText}>Edit Claim</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity

@@ -36,6 +36,7 @@ import PartnersScreen from '../PartnersScreen/PartnersScreen';
 import {useAppSelector} from '../../../store/hook';
 import {getInitials} from '../../../utils/utils';
 import {useGetUnreadNotificationCountQuery} from '../../../features/fcm/fccm-api';
+import NotificationBadge from '../../../components/ui/NotificationBadge';
 
 const {width} = Dimensions.get('window');
 type NavigationProp = NativeStackNavigationProp<SoAppStackParamList, 'Home'>;
@@ -162,11 +163,7 @@ const CustomHeader = (props: BottomTabHeaderProps) => {
         <TouchableOpacity
           style={styles.notification}
           onPress={() => props.navigation.navigate('NotificationListScreen')}>
-          <View style={styles.notificationBatch}>
-            <Text style={styles.notificationCount}>
-              {unreadCount > 99 ? '99+' : unreadCount}
-            </Text>
-          </View>
+          <NotificationBadge count={unreadCount} />
           <Feather name="bell" size={20} color={Colors.greyDark} />
         </TouchableOpacity>
 
@@ -334,20 +331,6 @@ const styles = StyleSheet.create({
 
   // Room above the bell so the count badge is never cut off.
   notification: {position: 'relative', paddingTop: 6, overflow: 'visible'},
-  notificationBatch: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    backgroundColor: Colors.orange,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'absolute',
-    zIndex: 1,
-    right: -6,
-    top: -4,
-  },
-  notificationCount: {color: Colors.white, fontSize: 10, lineHeight: 12},
 
   userInfo: {overflow: 'hidden', borderRadius: '50%'},
   avtarImage: {

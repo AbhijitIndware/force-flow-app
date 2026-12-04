@@ -508,11 +508,13 @@ const HomeScreen = ({navigation, route}: Props) => {
           </View> */}
 
           <NeedHelp navigation={navigation} />
-          <View style={[styles.LinkSection, {paddingVertical: 15}]}>
+          {/* Same gap and heading as Quick links on the SO / ASM Home. */}
+          <View
+            style={[styles.LinkSection, {paddingVertical: 15, marginTop: 10}]}>
             <Text
               style={[
                 styles.SectionHeading,
-                {marginBottom: 10, paddingHorizontal: 20},
+                {marginBottom: 10, paddingHorizontal: 20, fontSize: Size.md},
               ]}>
               Quick links
             </Text>

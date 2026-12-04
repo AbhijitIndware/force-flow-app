@@ -131,7 +131,7 @@ const AddVisibilityScreen = ({ navigation }: Props) => {
         {isLoading ? (
           <ActivityIndicator size="small" color={Colors.white} />
         ) : (
-          <Text style={styles.submitText}>Create Claim</Text>
+          <Text style={styles.submitText}>Create Visibility Claim</Text>
         )}
       </TouchableOpacity>
     </SafeAreaView>
