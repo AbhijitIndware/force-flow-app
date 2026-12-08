@@ -17,6 +17,12 @@ import { flexCol, flexRow, itemsCenter } from '../../../utils/styles';
 import { LateCheckInInfo, PjpAllowedAction, PjpWorkflowState, LiveWorkingHours } from '../../../types/baseType';
 import { Modal, Switch } from 'react-native';
 import { PjpReopenBlock } from './PjpReopenBlock';
+import {
+  HolidayWorkBlock,
+  getHolidayWorkStatusError,
+  isStartBlockedByDayOff,
+} from './HolidayWorkBlock';
+import { useGetHolidayWorkStatusQuery } from '../../../features/base/base-api';
 import { DirectAttendanceCard } from './DirectAttendanceCard';
 
 interface HeaderSectionProps {
@@ -90,6 +96,19 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
   const [showWorkingHoursModal, setShowWorkingHoursModal] = React.useState(false);
   const [isOvernight, setIsOvernight] = React.useState(false);
 
+  // Sunday / holiday: Start PJP waits for the manager's approval
+  const holidayWorkQuery = useGetHolidayWorkStatusQuery();
+  const dayOffStatus = holidayWorkQuery.data?.message?.data;
+  // If the status can't be read, show why instead of the normal buttons.
+  // The server still refuses Start PJP on an unapproved day off.
+  const holidayWorkError = getHolidayWorkStatusError(holidayWorkQuery);
+  const startBlockedByDayOff = isStartBlockedByDayOff(dayOffStatus);
+  const showHolidayWorkBlock =
+    (!!dayOffStatus?.is_day_off || !!holidayWorkError) &&
+    (pjpState === 'READY_TO_START' ||
+      pjpState === 'NO_PJP' ||
+      pjpState === 'NO_STORES');
+
   return (
     <View style={styles.headerSec}>
       <View style={{ position: 'relative', marginBottom: 0 }}>
@@ -157,6 +176,10 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
               WORKFLOW-DRIVEN BUTTONS — same design, driven by pjpState
           ═══════════════════════════════════════════════════════════════ */}
 
+              {/* ── Sunday / holiday: ask the manager before starting the PJP.
+                  First, as its own card, so it isn't lost among the PJP buttons ── */}
+              {showHolidayWorkBlock && <HolidayWorkBlock navigation={navigation} />}
+
               {/* ── WEEKLY_OFF ── nothing to show ── */}
               {pjpState === 'WEEKLY_OFF' && (
                 <Text
@@ -173,6 +196,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
               {/* ── NO_PJP ── Create PJP + Activity Check-in ── */}
               {pjpState === 'NO_PJP' && (
                 <>
+                  {!startBlockedByDayOff && (
                   <Text
                     style={{
                       fontSize: 14,
@@ -184,7 +208,8 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                     You don't have a Daily PJP for this date.
                     {'\n'}Please add one to continue check-in.
                   </Text>
-                  {can('CREATE_PJP') && (
+                  )}
+                  {can('CREATE_PJP') && !startBlockedByDayOff && (
                     <TouchableOpacity
                       style={styles.checkinButton}
                       onPress={() => navigation.navigate('AddPjpScreen')}>
@@ -216,6 +241,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
               {/* ── NO_STORES ── PJP exists but no stores added ── */}
               {pjpState === 'NO_STORES' && (
                 <>
+                  {!startBlockedByDayOff && (
                   <Text
                     style={{
                       fontSize: 14,
@@ -226,7 +252,8 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                     }}>
                     Your PJP has no stores yet. Please add stores to continue.
                   </Text>
-                  {can('ADD_STORES') && (
+                  )}
+                  {can('ADD_STORES') && !startBlockedByDayOff && (
                     <TouchableOpacity
                       style={styles.checkinButton}
                       onPress={() => navigation.navigate('AddPjpScreen')}>
@@ -265,13 +292,18 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                       <TouchableOpacity
                         style={[
                           styles.checkinButton,
-                          isStartingPjp && styles.checkinButtonDisabled,
+                          (isStartingPjp || startBlockedByDayOff) &&
+                            styles.checkinButtonDisabled,
                           { marginTop: 0 }
                         ]}
-                        disabled={isStartingPjp}
+                        disabled={isStartingPjp || startBlockedByDayOff}
                         onPress={() => handleStartPjp(isOvernight)}>
                         <Text style={styles.checkinButtonText}>
-                          {isStartingPjp ? 'Starting PJP...' : 'Start PJP'}
+                          {isStartingPjp
+                            ? 'Starting PJP...'
+                            : startBlockedByDayOff
+                            ? "Start PJP (needs manager's approval)"
+                            : 'Start PJP'}
                         </Text>
                         {isStartingPjp ? (
                           <ActivityIndicator color={Colors.white} />
@@ -302,7 +334,10 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                 </>
               )}
 
-              {can('MARK_WEEKLY_OFF') && pjpState !== 'WEEKLY_OFF' && (
+              {/* Day off waiting for approval: the PJP buttons stay hidden */}
+              {can('MARK_WEEKLY_OFF') &&
+                pjpState !== 'WEEKLY_OFF' &&
+                !startBlockedByDayOff && (
                 <TouchableOpacity
                   style={[styles.checkinButton, { marginTop: 8 }]}
                   onPress={() => navigation.navigate('WeeklyOffScreen')}>

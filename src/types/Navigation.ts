@@ -177,6 +177,8 @@ export type SoAppStackParamList = {
   LateCheckinApprovalScreen: undefined;
   LateCheckinRequestScreen: undefined;
   PjpReopenApprovalScreen: undefined;
+  HolidayWorkApprovalScreen: undefined;
+  HolidayWorkScreen: undefined;
   LeaveScreen: undefined;
   DirectCheckInScreen: undefined;
   ApplyLeaveScreen: {leaveTypes?: string[]} | undefined;

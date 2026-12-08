@@ -106,6 +106,13 @@ import {
   RGetPjpReopenRequests,
   IDecidePjpReopen,
   RDecidePjpReopen,
+  RGetHolidayWorkStatus,
+  RGetMyDaysOff,
+  RGetHolidayWorkRequests,
+  RRequestHolidayWork,
+  RHolidayWorkAction,
+  IRequestHolidayWork,
+  IDecideHolidayWork,
   MyMonthResponse,
 } from '../../types/baseType';
 import {
@@ -128,6 +135,9 @@ import { PaginationInfo } from '../../types/Navigation';
 // Lives in the salesforce_automation app on the server, not salesforce_management.
 const PJP_REOPEN_API =
   '/method/salesforce_automation.mobile_app_apis.pjp_apis.pjp_reopen_api';
+// Sunday / holiday work needs the manager's approval before Start PJP.
+const HOLIDAY_WORK_API =
+  '/method/salesforce_automation.mobile_app_apis.pjp_apis.holiday_work_api';
 
 // Leave: Casual / Privilege / Without Pay, manager (app) then HR (website).
 const LEAVE_API =
@@ -172,6 +182,7 @@ export const baseApi = createApi({
     'Activity',
     'LateCheckin',
     'PjpReopen',
+    'HolidayWork',
     'Leave',
     'DirectAttendance',
     'Attendance',
@@ -1866,6 +1877,89 @@ export const baseApi = createApi({
       invalidatesTags: ['PjpReopen', 'PJP'],
     }),
 
+    // ── Sunday / holiday work (manager approval before Start PJP) ───────────
+    // Employee: status of one day (default today).
+    getHolidayWorkStatus: builder.query<
+      RGetHolidayWorkStatus,
+      { date?: string } | void
+    >({
+      query: args => ({
+        url: `${HOLIDAY_WORK_API}.get_holiday_work_status`,
+        method: 'GET',
+        params: args && args.date ? { date: args.date } : undefined,
+      }),
+      providesTags: ['HolidayWork'],
+    }),
+
+    // Employee: one status per Sunday / holiday from today (max 45 days).
+    getMyDaysOff: builder.query<RGetMyDaysOff, { days?: number } | void>({
+      query: args => ({
+        url: `${HOLIDAY_WORK_API}.get_my_days_off`,
+        method: 'GET',
+        params: { days: (args && args.days) ?? 45 },
+      }),
+      providesTags: ['HolidayWork'],
+    }),
+
+    // Employee: ask to work on a day off (today or up to 45 days ahead).
+    requestHolidayWork: builder.mutation<RRequestHolidayWork, IRequestHolidayWork>({
+      query: body => ({
+        url: `${HOLIDAY_WORK_API}.request_holiday_work`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['HolidayWork'],
+    }),
+
+    // Employee: withdraw own Pending request.
+    cancelHolidayWork: builder.mutation<RHolidayWorkAction, { request_id: string }>({
+      query: body => ({
+        url: `${HOLIDAY_WORK_API}.cancel_holiday_work`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['HolidayWork'],
+    }),
+
+    // Employee: own requests, newest first.
+    getMyHolidayWorkRequests: builder.query<
+      RGetHolidayWorkRequests,
+      { days?: number } | void
+    >({
+      query: args => ({
+        url: `${HOLIDAY_WORK_API}.get_my_holiday_work_requests`,
+        method: 'GET',
+        params: { days: (args && args.days) ?? 60 },
+      }),
+      providesTags: ['HolidayWork'],
+    }),
+
+    // Manager: team's requests. Empty status = all.
+    getHolidayWorkRequests: builder.query<
+      RGetHolidayWorkRequests,
+      { status?: string; days?: number } | void
+    >({
+      query: args => ({
+        url: `${HOLIDAY_WORK_API}.get_holiday_work_requests`,
+        method: 'GET',
+        params: {
+          status: (args && args.status) ?? '',
+          days: (args && args.days) ?? 30,
+        },
+      }),
+      providesTags: ['HolidayWork'],
+    }),
+
+    // Manager: approve or reject. A remark is required to reject.
+    decideHolidayWork: builder.mutation<RHolidayWorkAction, IDecideHolidayWork>({
+      query: body => ({
+        url: `${HOLIDAY_WORK_API}.decide_holiday_work`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['HolidayWork'],
+    }),
+
     // ── Leave (manager in the app, then HR on the website) ──────────────────────────────────────
     // data.balances: one row each for Casual / Privilege Leave.
     // data.leave_types: the three types for the Apply screen.
@@ -2109,6 +2203,14 @@ export const {
   useRequestPjpReopenMutation,
   useGetPjpReopenRequestsQuery,
   useDecidePjpReopenMutation,
+  // Sunday / holiday work
+  useGetHolidayWorkStatusQuery,
+  useGetMyDaysOffQuery,
+  useRequestHolidayWorkMutation,
+  useCancelHolidayWorkMutation,
+  useGetMyHolidayWorkRequestsQuery,
+  useGetHolidayWorkRequestsQuery,
+  useDecideHolidayWorkMutation,
   // Leave
   useGetLeaveBalancesQuery,
   useApplyLeaveMutation,

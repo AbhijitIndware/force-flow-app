@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import Toast from 'react-native-toast-message';
-import { CalendarPlus } from 'lucide-react-native';
+import { CalendarPlus, Sun } from 'lucide-react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { flexCol } from '../../../utils/styles';
 import { Colors } from '../../../utils/colors';
@@ -161,6 +161,16 @@ const LeaveScreen = ({ navigation }: Props) => {
         }>
         <CalendarPlus size={18} strokeWidth={1.8} color={Colors.white} />
         <Text style={styles.applyButtonText}>Apply for Leave</Text>
+      </TouchableOpacity>
+
+      {/* Ask ahead to work on a coming Sunday / holiday */}
+      <TouchableOpacity
+        style={styles.holidayWorkButton}
+        onPress={() => navigation.navigate('HolidayWorkScreen')}>
+        <Sun size={18} strokeWidth={1.8} color={Colors.darkButton} />
+        <Text style={styles.holidayWorkButtonText}>
+          Work on a Sunday / holiday
+        </Text>
       </TouchableOpacity>
 
       <Text style={[styles.sectionTitle, { marginTop: 18 }]}>My leaves</Text>
@@ -315,6 +325,22 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: Size.xs,
     color: Colors.white,
+  },
+  holidayWorkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: Colors.darkButton,
+    borderRadius: 12,
+    paddingVertical: 12,
+    marginTop: 10,
+  },
+  holidayWorkButtonText: {
+    fontFamily: Fonts.medium,
+    fontSize: Size.xs,
+    color: Colors.darkButton,
   },
   card: {
     backgroundColor: Colors.white,

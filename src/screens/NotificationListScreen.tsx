@@ -48,6 +48,9 @@ function getIconForType(type: string): string {
     case 'pjp_reopen':
     case 'pjp_reopen_status':
       return 'rotate-ccw';
+    case 'holiday_work':
+    case 'holiday_work_status':
+      return 'sun';
     case 'expense_claim':
     case 'expense_claim_status':
       return 'dollar-sign';
@@ -72,6 +75,12 @@ function handleNotificationTap(item: ApiNotificationItem) {
       navigate('PjpReopenApprovalScreen');
       break;
     case 'pjp_reopen_status':
+      navigate('Home');
+      break;
+    case 'holiday_work':
+      navigate('HolidayWorkApprovalScreen');
+      break;
+    case 'holiday_work_status':
       navigate('Home');
       break;
     case 'expense_claim':

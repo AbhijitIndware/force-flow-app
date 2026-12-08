@@ -4030,3 +4030,68 @@ export interface RDecidePjpReopen {
     message: string;
   };
 }
+
+// ── Sunday / holiday work (pjp_apis.holiday_work_api) ───────────────────────
+// On a Sunday or holiday, Start PJP needs the Reports To manager's approval
+// (when the Salesforce Settings switch is on).
+export type HolidayWorkRequestStatus =
+  | 'Pending'
+  | 'Approved'
+  | 'Rejected'
+  | 'Cancelled';
+
+export interface HolidayWorkRequest {
+  name: string;
+  employee?: string;
+  employee_name?: string;
+  date: string;
+  day_off?: string;
+  reason?: string;
+  status: HolidayWorkRequestStatus;
+  manager_name?: string | null;
+  manager_remarks?: string | null;
+  decided_on?: string | null;
+  creation?: string;
+  can_decide?: boolean;
+}
+
+export interface HolidayWorkDayStatus {
+  date: string;
+  is_day_off: boolean;
+  /** e.g. "Sunday", "Holiday: Christmas", "Sunday, Holiday: …" */
+  day_off?: string | null;
+  /** Switch on, day off, and the employee has a manager */
+  approval_needed: boolean;
+  request?: Partial<HolidayWorkRequest> | null;
+  /** True when no approval is needed or it is Approved */
+  can_start: boolean;
+  /** Day off, today or later, no Pending/Approved request yet */
+  can_request: boolean;
+}
+
+interface HolidayWorkEnvelope<T> {
+  message: {
+    success?: boolean;
+    message?: string;
+    data?: T;
+  };
+}
+
+export type RGetHolidayWorkStatus = HolidayWorkEnvelope<HolidayWorkDayStatus>;
+export type RGetMyDaysOff = HolidayWorkEnvelope<HolidayWorkDayStatus[]>;
+export type RGetHolidayWorkRequests = HolidayWorkEnvelope<HolidayWorkRequest[]>;
+export interface RRequestHolidayWork {
+  message: {success?: boolean; message?: string; request_id?: string};
+}
+export type RHolidayWorkAction = HolidayWorkEnvelope<unknown>;
+
+export interface IRequestHolidayWork {
+  date: string;
+  reason: string;
+}
+
+export interface IDecideHolidayWork {
+  request_id: string;
+  status: 'Approved' | 'Rejected';
+  manager_remarks?: string;
+}

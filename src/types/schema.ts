@@ -147,9 +147,16 @@ export const isBikeClaim = (claim_type?: string) =>
 export const isShareTaxiClaim = (claim_type?: string) =>
   normaliseClaimType(claim_type) === 'TA - Share Taxi';
 
+// Max receipts a single expense row can carry.
+export const MAX_EXPENSE_ATTACHMENTS = 5;
+// `attachment` on an expense row is an array of files (or null).
+export const hasAttachment = (attachment?: unknown) =>
+  Array.isArray(attachment) ? attachment.length > 0 : !!attachment;
+
 // Day's measured distance covers every mode, so bike / un-billed share taxi km must be entered
 export const isKmRequired = (claim_type?: string, attachment?: unknown) =>
-  isBikeClaim(claim_type) || (isShareTaxiClaim(claim_type) && !attachment);
+  isBikeClaim(claim_type) ||
+  (isShareTaxiClaim(claim_type) && !hasAttachment(attachment));
 
 export const expenseItemSchema = Yup.object().shape({
   claim_type: Yup.string().required('Claim type is required'),
@@ -210,7 +217,7 @@ export const expenseItemSchema = Yup.object().shape({
       }
 
       // All other cases → mandatory
-      return !!value;
+      return hasAttachment(value);
     }),
 });
 

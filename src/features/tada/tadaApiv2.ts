@@ -38,6 +38,9 @@ import {
   CollectionResponse,
   BulkClaimActionPayload,
   BulkClaimActionData,
+  RowBillPayload,
+  RemoveRowBillPayload,
+  RowBillResponse,
 } from '../../types/tadaType';
 import { baseQueryForTadaWithAuthGuard } from '../utility';
 
@@ -49,6 +52,9 @@ const EXPENSE_BASE =
 // Lives in the salesforce_automation app on the server, not salesforce_management.
 const EXPENSE_RECALL_BASE =
   '/method/salesforce_automation.mobile_app_apis.expense_apis.expense_recall';
+// Add / remove bills on a Draft row. Lives in salesforce_automation.
+const EXPENSE_BILL_BASE =
+  '/method/salesforce_automation.mobile_app_apis.expense_apis.expense_api';
 const VISIBILITY_BASE =
   '/method/salesforce_management.mobile_app_apis.visibility_claim.visibility_claim_api';
 const SOFTSENS_BASE = '/method/softsens.api';
@@ -126,11 +132,39 @@ export const tadaApiV2 = createApi({
         row_id: string;
         sanctioned_amount: number;
         file_url?: string;
+        /** Every bill on the row, first first */
+        file_urls?: string[];
       }>,
       AddExpenseRowPayload
     >({
       query: body => ({
         url: `${EXPENSE_BASE}.add_expense_row`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Expense'],
+    }),
+
+    // 3b. Attach more bills to a row of a Draft claim (re-prices the row)
+    addRowBill: builder.mutation<TadaApiResponse<RowBillResponse>, RowBillPayload>(
+      {
+        query: body => ({
+          url: `${EXPENSE_BILL_BASE}.add_row_bill`,
+          method: 'POST',
+          body,
+        }),
+        invalidatesTags: ['Expense'],
+      },
+    ),
+
+    // 3c. Remove one bill from a row of a Draft claim. The server refuses to
+    // remove the last bill of a rail / bus / cab / local row.
+    removeRowBill: builder.mutation<
+      TadaApiResponse<RowBillResponse>,
+      RemoveRowBillPayload
+    >({
+      query: body => ({
+        url: `${EXPENSE_BILL_BASE}.remove_row_bill`,
         method: 'POST',
         body,
       }),
@@ -550,6 +584,8 @@ export const {
   useGetMyExpenseClaimsQuery,
   useCreateExpenseDraftMutation,
   useAddExpenseRowMutation,
+  useAddRowBillMutation,
+  useRemoveRowBillMutation,
   useDeleteExpenseRowMutation,
   useSubmitExpenseClaimMutation,
   useReviseExpenseClaimMutation,

@@ -207,16 +207,20 @@ const ExpenseRowCard = ({
   const isEqual = item.sanctioned_amount === item.amount;
   const note = parseExpenseNote(item.description);
 
-  const handleReceiptPress = () => {
-    if (item.receipt_url) {
-      // Check if it's a PDF or image
-      const isPdf = item.receipt_url.toLowerCase().includes('.pdf');
-      const fullUrl = normalizeMediaUrl(item.receipt_url);
-      if (onPreview) {
-        onPreview(fullUrl, isPdf ? 'pdf' : 'image');
-      } else {
-        Linking.openURL(fullUrl);
-      }
+  const receipts = item.receipt_urls?.length
+    ? item.receipt_urls
+    : item.receipt_url
+    ? [item.receipt_url]
+    : [];
+
+  const handleReceiptPress = (receiptUrl: string) => {
+    // Check if it's a PDF or image
+    const isPdf = receiptUrl.toLowerCase().includes('.pdf');
+    const fullUrl = normalizeMediaUrl(receiptUrl);
+    if (onPreview) {
+      onPreview(fullUrl, isPdf ? 'pdf' : 'image');
+    } else {
+      Linking.openURL(fullUrl);
     }
   };
 
@@ -275,13 +279,20 @@ const ExpenseRowCard = ({
             Note: {item.approver_note}
           </Text>
         ) : null}
-        {item.receipt_url ? (
-          <TouchableOpacity
-            onPress={handleReceiptPress}
-            style={styles.receiptBtn}>
-            <Ionicons name="attach-outline" size={11} color="#2563eb" />
-            <Text style={styles.receiptText}>View Receipt</Text>
-          </TouchableOpacity>
+        {receipts.length ? (
+          <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 4}}>
+            {receipts.map((url, i) => (
+              <TouchableOpacity
+                key={`${url}-${i}`}
+                onPress={() => handleReceiptPress(url)}
+                style={styles.receiptBtn}>
+                <Ionicons name="attach-outline" size={11} color="#2563eb" />
+                <Text style={styles.receiptText}>
+                  {receipts.length > 1 ? `Receipt ${i + 1}` : 'View Receipt'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         ) : null}
       </View>
 

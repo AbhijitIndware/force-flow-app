@@ -1,25 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AppState,
-  RefreshControl,
-  SafeAreaView,
-  ScrollView,
-} from 'react-native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useIsFocused } from '@react-navigation/native';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {AppState, RefreshControl, SafeAreaView, ScrollView} from 'react-native';
+import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {useIsFocused} from '@react-navigation/native';
 import moment from 'moment';
 import Toast from 'react-native-toast-message';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
-import { flexCol } from '../../../utils/styles';
-import { Colors } from '../../../utils/colors';
+import {flexCol} from '../../../utils/styles';
+import {Colors} from '../../../utils/colors';
 import {
   getCurrentLocation,
   requestLocationPermission,
 } from '../../../utils/utils';
-import { useAppDispatch, useAppSelector } from '../../../store/hook';
-import { SoAppStackParamList } from '../../../types/Navigation';
-import { ICheckOut, LocationPayload, StoreData } from '../../../types/baseType';
+import {useAppDispatch, useAppSelector} from '../../../store/hook';
+import {SoAppStackParamList} from '../../../types/Navigation';
+import {ICheckOut, LocationPayload, StoreData} from '../../../types/baseType';
 
 import {
   resetLocation,
@@ -38,28 +33,34 @@ import {
   usePjpInitializeMutation,
   useGetPjpNextActionQuery,
   useGetDirectAttendanceStatusQuery,
+  baseApi,
 } from '../../../features/base/base-api';
 
 import LoadingScreen from '../../../components/ui/LoadingScreen';
-import { HeaderSection } from '../../../components/SO/HomeScreen/HeaderSection';
-import { StatsOverview } from '../../../components/SO/HomeScreen/StatsOverview';
+import {HeaderSection} from '../../../components/SO/HomeScreen/HeaderSection';
+import {StatsOverview} from '../../../components/SO/HomeScreen/StatsOverview';
 import {
   MyTeamSection,
   MyTeamPeriodChoice,
 } from '../../../components/SO/HomeScreen/MyTeamSection';
-import { MyMonthSection } from '../../../components/SO/HomeScreen/MyMonthSection';
-import { useHasTeam } from '../../../hooks/useHasTeam';
-import { ActivityCheckInBlock } from '../../../components/SO/HomeScreen/ActivityCheckInBlock';
-import { QuickLinks } from '../../../components/SO/HomeScreen/QuickLinks';
-import { NeedHelp } from '../../../components/SO/HomeScreen/NeedHelp';
-import { ClaimsSection } from '../../../components/SO/HomeScreen/ClaimsSection';
+import {MyMonthSection} from '../../../components/SO/HomeScreen/MyMonthSection';
+import {useHasTeam} from '../../../hooks/useHasTeam';
+import {ActivityCheckInBlock} from '../../../components/SO/HomeScreen/ActivityCheckInBlock';
+import {QuickLinks} from '../../../components/SO/HomeScreen/QuickLinks';
+import {NeedHelp} from '../../../components/SO/HomeScreen/NeedHelp';
+import {ClaimsSection} from '../../../components/SO/HomeScreen/ClaimsSection';
 import LateCheckinApprovalLink from '../../../components/SO/HomeScreen/LateCheckinApprovalLink';
 import PjpReopenApprovalLink from '../../../components/SO/HomeScreen/PjpReopenApprovalLink';
-import { CheckoutConfirmModal } from '../../../components/SO/HomeScreen/CheckoutConfirmModal';
-import { useGetProfileDataQuery } from '../../../features/auth/auth';
-import { getUserFacingError, getSafeServerMessage, isServerSuccess } from '../../../utils/errorMessage';
+import HolidayWorkApprovalLink from '../../../components/SO/HomeScreen/HolidayWorkApprovalLink';
+import {CheckoutConfirmModal} from '../../../components/SO/HomeScreen/CheckoutConfirmModal';
+import {useGetProfileDataQuery} from '../../../features/auth/auth';
+import {
+  getUserFacingError,
+  getSafeServerMessage,
+  isServerSuccess,
+} from '../../../utils/errorMessage';
 import ResultModal from '../../../components/ui/ResultModal';
-import { PromotorShift } from '../../../components/SO/HomeScreen/PromoterShift';
+import {PromotorShift} from '../../../components/SO/HomeScreen/PromoterShift';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -67,7 +68,7 @@ type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
   'HomeScreen'
 >;
-type Props = { navigation: NavigationProp; route: any };
+type Props = {navigation: NavigationProp; route: any};
 type FilterMode = 'month' | 'date_range';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -86,7 +87,7 @@ function extractServerMessage(resp: any): string | null {
 async function getLocation(): Promise<string | null> {
   const granted = await requestLocationPermission();
   if (!granted) {
-    Toast.show({ type: 'error', text1: '📍 Location permission required' });
+    Toast.show({type: 'error', text1: '📍 Location permission required'});
     return null;
   }
   return await getCurrentLocation();
@@ -97,12 +98,12 @@ async function getParsedLocation() {
   if (!location) return null;
   const [latitude, longitude] = location.split(',').map(Number);
   if (isNaN(latitude) || isNaN(longitude)) return null;
-  return { latitude, longitude };
+  return {latitude, longitude};
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-const HomeScreen = ({ navigation }: Props) => {
+const HomeScreen = ({navigation}: Props) => {
   // Worked out each render (local time) so it rolls over at midnight.
   const TODAY = moment().format('YYYY-MM-DD');
   const dispatch = useAppDispatch();
@@ -117,15 +118,13 @@ const HomeScreen = ({ navigation }: Props) => {
     employee?.designation === 'Sales Officer' ||
     employee?.designation === 'ISR';
 
-
-
   // Fetch the full employee profile by id so the header greeting and stats
   // show the latest details even after a cold start (authSlice.employee is
   // restored with only zone/designation).
   const empId = useAppSelector(s => s.persistedReducer.authSlice.empId);
   useGetProfileDataQuery(
-    { emp_id: empId as string },
-    { refetchOnMountOrArgChange: true, refetchOnFocus: true, skip: !empId },
+    {emp_id: empId as string},
+    {refetchOnMountOrArgChange: true, refetchOnFocus: true, skip: !empId},
   );
   const selectedStore = useAppSelector(
     s => s.persistedReducer.pjpSlice.selectedStore,
@@ -180,7 +179,7 @@ const HomeScreen = ({ navigation }: Props) => {
           month: selectedMonth - 1,
           day: 1,
         }).format('YYYY-MM-DD'),
-        to_date: moment({ year: selectedYear, month: selectedMonth - 1 })
+        to_date: moment({year: selectedYear, month: selectedMonth - 1})
           .endOf('month')
           .format('YYYY-MM-DD'),
       };
@@ -195,13 +194,13 @@ const HomeScreen = ({ navigation }: Props) => {
   const periodParams = useMemo(
     () =>
       filterMode === 'month'
-        ? { month: selectedMonth, year: selectedYear }
+        ? {month: selectedMonth, year: selectedYear}
         : dateRangeParams,
     [filterMode, selectedMonth, selectedYear, dateRangeParams],
   );
   // Params for attendance/pjp/value-target queries
   const apiParams = useMemo(
-    () => ({ employee: employee?.id as string, ...periodParams }),
+    () => ({employee: employee?.id as string, ...periodParams}),
     [periodParams, employee],
   );
 
@@ -210,60 +209,61 @@ const HomeScreen = ({ navigation }: Props) => {
     data: pjpWorkflowData,
     isFetching: isPjpWorkflowLoading,
     refetch: refetchPjpWorkflow,
-  } = useGetPjpNextActionQuery(undefined, { refetchOnFocus: true });
+  } = useGetPjpNextActionQuery(undefined, {refetchOnFocus: true});
+  console.log('🚀 ~ HomeScreen ~ pjpWorkflowData:', pjpWorkflowData);
 
   // Same cache entry as the Attendance card in the header; here only so
   // pull-to-refresh updates it too.
-  const { refetch: refetchDirectAttendance } =
+  const {refetch: refetchDirectAttendance} =
     useGetDirectAttendanceStatusQuery();
 
-  const { data: prodData, refetch: refetchProdCount } = useGetProdCountQuery(
-    { date: TODAY },
-    { refetchOnMountOrArgChange: true },
+  const {data: prodData, refetch: refetchProdCount} = useGetProdCountQuery(
+    {date: TODAY},
+    {refetchOnMountOrArgChange: true},
   );
 
   const {
     data: locationTrackerData,
     isFetching: isLocationTrackerFetching,
     refetch: refetchLocationTracker,
-  } = useGetLocationTrackerQuery(undefined, { refetchOnMountOrArgChange: true });
+  } = useGetLocationTrackerQuery(undefined, {refetchOnMountOrArgChange: true});
 
-  const { data: activityStatusData, refetch: refetchActivityStatus } =
+  const {data: activityStatusData, refetch: refetchActivityStatus} =
     useGetActivityCheckInStatusQuery(undefined, {
       refetchOnMountOrArgChange: true,
     });
 
   // My team or My month: the same team check as the Sales screen.
-  const { hasTeam, known: attendanceKnown } = useHasTeam();
+  const {hasTeam, known: attendanceKnown} = useHasTeam();
 
-  const { data: attendanceData, refetch: refetchAttendance } =
+  const {data: attendanceData, refetch: refetchAttendance} =
     useGetAsmAttendanceTabQuery(apiParams, {
       skip: !employee?.id || !hasTeam,
     });
 
-  const { data: pjpTargetData, refetch: refetchPjpTarget } =
+  const {data: pjpTargetData, refetch: refetchPjpTarget} =
     useGetAsmPjpTargetVsAchievementQuery(apiParams, {
       skip: !employee?.id || !hasTeam,
     });
 
-  const { data: valueTargetData, refetch: refetchValueTarget } =
+  const {data: valueTargetData, refetch: refetchValueTarget} =
     useGetAsmTargetVsAchievementQuery(apiParams, {
       skip: !employee?.id || !hasTeam,
     });
 
-  const { data: myMonthData, refetch: refetchMyMonth } = useGetMyMonthQuery(
+  const {data: myMonthData, refetch: refetchMyMonth} = useGetMyMonthQuery(
     periodParams,
-    { skip: !employee?.id || !attendanceKnown || hasTeam },
+    {skip: !employee?.id || !attendanceKnown || hasTeam},
   );
 
   // ── Mutations ────────────────────────────────────────────────────────────────
-  const [pjpInitialize, { data: pjpInitData }] = usePjpInitializeMutation();
-  const [checkOut, { isLoading: isCheckingOut }] = useCheckOutMutation();
+  const [pjpInitialize, {data: pjpInitData}] = usePjpInitializeMutation();
+  const [checkOut, {isLoading: isCheckingOut}] = useCheckOutMutation();
   const [startPjp] = useStartPjpMutation();
   const [endPjp] = useEndPjpMutation();
   const [isEndingPjp, setIsEndingPjp] = useState(false);
   const [showEndTripConfirm, setShowEndTripConfirm] = useState(false);
-  const [activityCheckOut, { isLoading: isActivityCheckingOut }] =
+  const [activityCheckOut, {isLoading: isActivityCheckingOut}] =
     useActivityCheckOutMutation();
 
   // ── Derived values ───────────────────────────────────────────────────────────
@@ -300,8 +300,8 @@ const HomeScreen = ({ navigation }: Props) => {
     dateRangeParams.from_date <= TODAY && TODAY <= dateRangeParams.to_date;
   const myTeamLabels = useMemo(() => {
     if (filterMode === 'month') {
-      const m = moment({ year: selectedYear, month: selectedMonth - 1, day: 1 });
-      return { label: m.format('MMMM YYYY'), short: m.format('MMMM') };
+      const m = moment({year: selectedYear, month: selectedMonth - 1, day: 1});
+      return {label: m.format('MMMM YYYY'), short: m.format('MMMM')};
     }
     const f = moment(dateRangeParams.from_date, 'YYYY-MM-DD');
     const t = moment(dateRangeParams.to_date, 'YYYY-MM-DD');
@@ -346,6 +346,8 @@ const HomeScreen = ({ navigation }: Props) => {
       refetchActivityStatus();
       refetchPjpWorkflow();
       refetchDirectAttendance();
+      // Sunday / holiday work status and the manager's request list
+      dispatch(baseApi.util.invalidateTags(['HolidayWork']));
     }, 2000);
   }, [
     pjpInitialize,
@@ -360,6 +362,7 @@ const HomeScreen = ({ navigation }: Props) => {
     attendanceKnown,
     refetchActivityStatus,
     refetchPjpWorkflow,
+    dispatch,
   ]);
 
   // ── Check-out flow ───────────────────────────────────────────────────────────
@@ -390,7 +393,9 @@ const HomeScreen = ({ navigation }: Props) => {
       if (res?.message?.success) {
         Toast.show({
           type: 'success',
-          text1: getSafeServerMessage(res.message.message) ?? 'Checked out successfully',
+          text1:
+            getSafeServerMessage(res.message.message) ??
+            'Checked out successfully',
           position: 'top',
         });
         dispatch(setSelectedStore(''));
@@ -400,7 +405,8 @@ const HomeScreen = ({ navigation }: Props) => {
       } else {
         Toast.show({
           type: 'error',
-          text1: getSafeServerMessage(res?.message?.message) ?? 'Check-out failed',
+          text1:
+            getSafeServerMessage(res?.message?.message) ?? 'Check-out failed',
           position: 'top',
         });
       }
@@ -424,7 +430,7 @@ const HomeScreen = ({ navigation }: Props) => {
         pjpDocumentName ??
         locationTrackerData?.message?.data?.pjp_records[0]?.name;
       if (!existingPjp) {
-        Toast.show({ type: 'error', text1: '❌ No PJP found for today' });
+        Toast.show({type: 'error', text1: '❌ No PJP found for today'});
         return;
       }
 
@@ -444,6 +450,14 @@ const HomeScreen = ({ navigation }: Props) => {
           text2: getSafeServerMessage(res.message.message) ?? 'PJP Started',
         });
         refetchLocationTracker();
+      } else {
+        // e.g. a Sunday / holiday without the manager's approval
+        Toast.show({
+          type: 'error',
+          text1: '❌ Failed to start PJP',
+          text2:
+            getSafeServerMessage(res?.message?.message) ?? 'Please try again',
+        });
       }
     } catch (err: any) {
       Toast.show({
@@ -459,25 +473,25 @@ const HomeScreen = ({ navigation }: Props) => {
   // ── End an overnight trip left open from an earlier day ─────────────────────
   const handleEndOpenTrip = async () => {
     if (!pjpDocumentName) {
-      Toast.show({ type: 'error', text1: '❌ No open PJP found' });
+      Toast.show({type: 'error', text1: '❌ No open PJP found'});
       return;
     }
     try {
       setIsEndingPjp(true);
       const loc = await getParsedLocation();
       if (!loc) {
-        Toast.show({ type: 'error', text1: '❌ Unable to fetch location' });
+        Toast.show({type: 'error', text1: '❌ Unable to fetch location'});
         return;
       }
       const payload: LocationPayload = {
         latitude: loc.latitude,
         longitude: loc.longitude,
-        data: { document_name: pjpDocumentName },
+        data: {document_name: pjpDocumentName},
       };
       const res = await endPjp(payload).unwrap();
       const msg = getSafeServerMessage(res?.message?.message);
       if (isServerSuccess(res)) {
-        Toast.show({ type: 'success', text1: '✅ PJP Ended', text2: msg ?? '' });
+        Toast.show({type: 'success', text1: '✅ PJP Ended', text2: msg ?? ''});
       } else {
         Toast.show({
           type: 'error',
@@ -510,7 +524,7 @@ const HomeScreen = ({ navigation }: Props) => {
         current_location: location,
       }).unwrap();
       if (res.message.success) {
-        Toast.show({ type: 'success', text1: '✅ Activity Checked Out' });
+        Toast.show({type: 'success', text1: '✅ Activity Checked Out'});
         refetchActivityStatus();
       }
     } catch (err: any) {
@@ -550,7 +564,7 @@ const HomeScreen = ({ navigation }: Props) => {
 
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={[flexCol, { flex: 1, backgroundColor: Colors.lightBg }]}>
+    <SafeAreaView style={[flexCol, {flex: 1, backgroundColor: Colors.lightBg}]}>
       {refreshing ? (
         <LoadingScreen />
       ) : (
@@ -596,7 +610,7 @@ const HomeScreen = ({ navigation }: Props) => {
                       'YYYY-MM-DD',
                     ).format('DD MMM YYYY')} is still open. End it now?`,
                     buttonLabel: 'Cancel',
-                    action: { label: 'End PJP', onPress: handleEndOpenTrip },
+                    action: {label: 'End PJP', onPress: handleEndOpenTrip},
                   }
                 : null
             }
@@ -606,6 +620,7 @@ const HomeScreen = ({ navigation }: Props) => {
           {/* Shown right below the header so managers see it on login */}
           {!isSoOrIsr && <LateCheckinApprovalLink navigation={navigation} />}
           {!isSoOrIsr && <PjpReopenApprovalLink navigation={navigation} />}
+          {!isSoOrIsr && <HolidayWorkApprovalLink navigation={navigation} />}
 
           <StatsOverview prodData={prodData} />
 
@@ -656,7 +671,7 @@ const HomeScreen = ({ navigation }: Props) => {
                 periodShort={myTeamLabels.short}
                 selected={
                   filterMode === 'month'
-                    ? { month: selectedMonth, year: selectedYear }
+                    ? {month: selectedMonth, year: selectedYear}
                     : undefined
                 }
                 includesToday={periodIncludesToday}
@@ -673,7 +688,7 @@ const HomeScreen = ({ navigation }: Props) => {
                 periodLabel={myTeamLabels.label}
                 selected={
                   filterMode === 'month'
-                    ? { month: selectedMonth, year: selectedYear }
+                    ? {month: selectedMonth, year: selectedYear}
                     : undefined
                 }
                 includesToday={periodIncludesToday}
@@ -684,8 +699,6 @@ const HomeScreen = ({ navigation }: Props) => {
 
           {/* <ActivityCheckInBlock pjpState={pjpState} navigation={navigation} /> */}
 
-
-
           <NeedHelp navigation={navigation} />
 
           <QuickLinks navigation={navigation} />
@@ -693,7 +706,6 @@ const HomeScreen = ({ navigation }: Props) => {
           {!isSoOrIsr && <PromotorShift navigation={navigation} />}
 
           <ClaimsSection navigation={navigation} />
-
         </ScrollView>
       )}
     </SafeAreaView>

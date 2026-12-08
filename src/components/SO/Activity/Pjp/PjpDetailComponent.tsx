@@ -18,7 +18,9 @@ import {
   useEndPjpMutation,
   useStartPjpMutation,
   useGetPjpNextActionQuery,
+  useGetHolidayWorkStatusQuery,
 } from '../../../../features/base/base-api';
+import {isStartBlockedByDayOff} from '../../HomeScreen/HolidayWorkBlock';
 import {
   formatStoreDistance,
   getCurrentLocation,
@@ -90,6 +92,13 @@ const PjpDetailComponent = ({
     nextActionData?.message?.data?.allowed_actions?.includes('START_PJP') ??
     false;
   const hideStartPjp = !isCompleted && !isRunning && isToday && !canStartPjp;
+  // Sunday / holiday: Start PJP waits for the manager's approval
+  const {data: holidayWorkData} = useGetHolidayWorkStatusQuery();
+  const startBlockedByDayOff =
+    isToday &&
+    !isCompleted &&
+    !isRunning &&
+    isStartBlockedByDayOff(holidayWorkData?.message?.data);
 
   const statusKey = isCompleted
     ? 'Completed'
@@ -167,6 +176,14 @@ const PjpDetailComponent = ({
           text2: getSafeServerMessage(res.message.message) ?? '',
         });
         refetch?.();
+      } else {
+        // e.g. a Sunday / holiday without the manager's approval
+        Toast.show({
+          type: 'error',
+          text1: '❌ Failed to start PJP',
+          text2:
+            getSafeServerMessage(res?.message?.message) ?? 'Please try again',
+        });
       }
     } catch (err: any) {
       Toast.show({
@@ -335,11 +352,18 @@ const PjpDetailComponent = ({
             isRunning && styles.actionRunning,
             !isCompleted && !isRunning && styles.actionStart,
             loading && styles.actionLoading,
-            !isToday && !isCompleted && !isRunning && styles.actionDisabled,
+            ((!isToday && !isCompleted && !isRunning) ||
+              startBlockedByDayOff) &&
+              styles.actionDisabled,
           ]}
           onPress={handleActionPress}
           activeOpacity={0.88}
-          disabled={loading || isCompleted || (!isRunning && !isToday)}>
+          disabled={
+            loading ||
+            isCompleted ||
+            (!isRunning && !isToday) ||
+            startBlockedByDayOff
+          }>
           <View style={styles.actionInner}>
             <View style={styles.actionIconWrap}>
               <Text style={styles.actionIcon}>
@@ -371,6 +395,8 @@ const PjpDetailComponent = ({
                   ? `PJP date: ${moment(detail?.date, 'YYYY-MM-DD').format(
                       'DD MMM YYYY',
                     )}`
+                  : startBlockedByDayOff
+                  ? "Day off: needs your manager's approval (see Home)"
                   : 'Tap to begin route'}
               </Text>
             </View>
