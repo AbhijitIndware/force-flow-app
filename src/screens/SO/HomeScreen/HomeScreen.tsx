@@ -590,6 +590,7 @@ const HomeScreen = ({navigation}: Props) => {
             navigation={navigation}
             pjpState={pjpState}
             pjpActions={pjpActions}
+            dayOffHold={pjpWorkflowData?.message?.data?.day_off_hold}
             lateCheckInInfo={lateCheckInInfo}
             isFetchingNextAction={isPjpWorkflowLoading}
             liveWorkingHours={liveWorkingHours}

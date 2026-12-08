@@ -18,9 +18,7 @@ import {
   useEndPjpMutation,
   useStartPjpMutation,
   useGetPjpNextActionQuery,
-  useGetHolidayWorkStatusQuery,
 } from '../../../../features/base/base-api';
-import {isStartBlockedByDayOff} from '../../HomeScreen/HolidayWorkBlock';
 import {
   formatStoreDistance,
   getCurrentLocation,
@@ -92,13 +90,11 @@ const PjpDetailComponent = ({
     nextActionData?.message?.data?.allowed_actions?.includes('START_PJP') ??
     false;
   const hideStartPjp = !isCompleted && !isRunning && isToday && !canStartPjp;
-  // Sunday / holiday: Start PJP waits for the manager's approval
-  const {data: holidayWorkData} = useGetHolidayWorkStatusQuery();
-  const startBlockedByDayOff =
-    isToday &&
-    !isCompleted &&
-    !isRunning &&
-    isStartBlockedByDayOff(holidayWorkData?.message?.data);
+  // Sunday / holiday without approval: the server leaves out START_PJP and
+  // says why in day_off_hold.
+  const dayOffHold = hideStartPjp
+    ? nextActionData?.message?.data?.day_off_hold
+    : null;
 
   const statusKey = isCompleted
     ? 'Completed'
@@ -343,6 +339,13 @@ const PjpDetailComponent = ({
         </View>
       )}
 
+      {dayOffHold ? (
+        <View style={styles.dayOffHold}>
+          <Ionicons name="sunny" size={16} color="#B45309" />
+          <Text style={styles.dayOffHoldText}>{dayOffHold}</Text>
+        </View>
+      ) : null}
+
       {/* ── Action Button ── (no Start PJP when the server doesn't allow it) */}
       {!hideStartPjp && (
         <TouchableOpacity
@@ -352,18 +355,11 @@ const PjpDetailComponent = ({
             isRunning && styles.actionRunning,
             !isCompleted && !isRunning && styles.actionStart,
             loading && styles.actionLoading,
-            ((!isToday && !isCompleted && !isRunning) ||
-              startBlockedByDayOff) &&
-              styles.actionDisabled,
+            !isToday && !isCompleted && !isRunning && styles.actionDisabled,
           ]}
           onPress={handleActionPress}
           activeOpacity={0.88}
-          disabled={
-            loading ||
-            isCompleted ||
-            (!isRunning && !isToday) ||
-            startBlockedByDayOff
-          }>
+          disabled={loading || isCompleted || (!isRunning && !isToday)}>
           <View style={styles.actionInner}>
             <View style={styles.actionIconWrap}>
               <Text style={styles.actionIcon}>
@@ -395,8 +391,6 @@ const PjpDetailComponent = ({
                   ? `PJP date: ${moment(detail?.date, 'YYYY-MM-DD').format(
                       'DD MMM YYYY',
                     )}`
-                  : startBlockedByDayOff
-                  ? "Day off: needs your manager's approval (see Home)"
                   : 'Tap to begin route'}
               </Text>
             </View>
@@ -557,6 +551,21 @@ const GRAY_800 = '#1f2937';
 const GRAY_900 = '#111827';
 
 const styles = StyleSheet.create({
+  dayOffHold: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 12,
+  },
+  dayOffHoldText: {
+    flex: 1,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: '#92400E',
+    lineHeight: 18,
+  },
   container: {
     flex: 1,
     backgroundColor: GRAY_50,

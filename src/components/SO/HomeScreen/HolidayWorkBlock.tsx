@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,16 +12,17 @@ import {
 } from 'react-native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import Toast from 'react-native-toast-message';
+import { useAppDispatch } from '../../../store/hook';
 import moment from 'moment';
 import { Colors } from '../../../utils/colors';
 import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
 import {
+  baseApi,
   useCancelHolidayWorkMutation,
   useGetHolidayWorkStatusQuery,
   useRequestHolidayWorkMutation,
 } from '../../../features/base/base-api';
-import { HolidayWorkDayStatus } from '../../../types/baseType';
 import {
   getSafeServerMessage,
   getUserFacingError,
@@ -51,9 +52,6 @@ export const getHolidayWorkStatusError = (query: {
   return null;
 };
 
-/** Start PJP is blocked until the manager approves work on this day off. */
-export const isStartBlockedByDayOff = (status?: HolidayWorkDayStatus | null) =>
-  !!status && status.approval_needed && !status.can_start;
 
 // ─── Reason popup (shared by the Home block and the days-off list) ─────────
 
@@ -194,6 +192,8 @@ export const useCancelHolidayWorkRequest = () => {
 
 type BlockProps = {
   navigation: any;
+  /** get_pjp_next_action's day_off_hold: why Create / Start PJP is held */
+  holdMessage?: string | null;
 };
 
 /**
@@ -201,7 +201,11 @@ type BlockProps = {
  * manager's approval is needed, lets the employee ask to work today and shows
  * where the request stands.
  */
-export const HolidayWorkBlock: React.FC<BlockProps> = ({ navigation }) => {
+export const HolidayWorkBlock: React.FC<BlockProps> = ({
+  navigation,
+  holdMessage,
+}) => {
+  const dispatch = useAppDispatch();
   const statusQuery = useGetHolidayWorkStatusQuery(undefined, {
     refetchOnMountOrArgChange: true,
     refetchOnFocus: true,
@@ -211,6 +215,18 @@ export const HolidayWorkBlock: React.FC<BlockProps> = ({ navigation }) => {
   const [modalVisible, setModalVisible] = useState(false);
 
   const status = data?.message?.data;
+  const requestStatus = status?.request?.status;
+
+  // Approved (e.g. seen on refocus): reload get_pjp_next_action once so
+  // Create / Start PJP come back without a manual refresh.
+  const reloadedForApproval = useRef(false);
+  useEffect(() => {
+    if (requestStatus === 'Approved' && !reloadedForApproval.current) {
+      reloadedForApproval.current = true;
+      dispatch(baseApi.util.invalidateTags(['PJP']));
+    }
+  }, [requestStatus, dispatch]);
+
   const loadError = getHolidayWorkStatusError(statusQuery);
   if (loadError) {
     return (
@@ -236,7 +252,6 @@ export const HolidayWorkBlock: React.FC<BlockProps> = ({ navigation }) => {
   if (!status?.is_day_off) return null;
 
   const request = status.request;
-  const requestStatus = request?.status;
   const dayOffText = status.day_off || 'Day off';
 
   let body: React.ReactNode = null;
@@ -245,9 +260,10 @@ export const HolidayWorkBlock: React.FC<BlockProps> = ({ navigation }) => {
       body = (
         <>
           <Text style={styles.infoText}>
-            Waiting for your manager
-            {request?.manager_name ? ` (${request.manager_name})` : ''} to
-            approve working today
+            {holdMessage ||
+              `Waiting for your manager${
+                request?.manager_name ? ` (${request.manager_name})` : ''
+              } to approve working today`}
           </Text>
           <TouchableOpacity
             style={[styles.secondaryButton, isCancelling && { opacity: 0.6 }]}
@@ -273,7 +289,7 @@ export const HolidayWorkBlock: React.FC<BlockProps> = ({ navigation }) => {
           {requestStatus === 'Rejected' ? (
             <>
               <Text style={styles.infoText}>
-                Your manager rejected working today
+                {holdMessage || 'Your manager rejected working today'}
               </Text>
               {!!request?.manager_remarks && (
                 <Text style={styles.remarksText}>
@@ -283,7 +299,8 @@ export const HolidayWorkBlock: React.FC<BlockProps> = ({ navigation }) => {
             </>
           ) : (
             <Text style={styles.infoText}>
-              You need your manager's approval to start your PJP today.
+              {holdMessage ||
+                "You need your manager's approval to start your PJP today."}
             </Text>
           )}
           {status.approval_needed && status.can_request && (

@@ -163,6 +163,14 @@ const AddPjpScreen = ({navigation, route}: Props) => {
     (pjpDetails as any)?.message?.data?.stores?.length ?? 0;
 
   const [addDailyPjp] = useAddDailyPjpMutation();
+
+  const showRefusal = (message?: string | null) =>
+    setResult({
+      tone: 'warning',
+      title: 'PJP not created',
+      message: message ?? 'The PJP could not be created.',
+      buttonLabel: 'OK',
+    });
   const [updateDailyPjp] = useUpdateDailyPjpMutation();
 
   /** ─── Transform helpers ───────────────────────────── */
@@ -264,6 +272,8 @@ const AddPjpScreen = ({navigation, route}: Props) => {
             resetForm({values: getInitial()});
             navigation.navigate('Home');
           }
+        } else if ((res?.message as any)?.status === 'fail') {
+          showRefusal(getSafeServerMessage(res.message.message));
         } else {
           Toast.show({
             type: 'error',
@@ -272,6 +282,12 @@ const AddPjpScreen = ({navigation, route}: Props) => {
           });
         }
       } catch (error: any) {
+        // Refused, e.g. a Sunday / holiday the manager hasn't approved
+        // (HTTP 422, {status: "fail", message}). Show the whole reason.
+        if (error?.data?.status === 'fail') {
+          showRefusal(getSafeServerMessage(error.data.message));
+          return;
+        }
         if (
           error?.data?.message?.message ===
           'PJP Daily Stores with the same Employee and Date already exists.'

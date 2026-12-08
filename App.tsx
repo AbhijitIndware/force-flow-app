@@ -35,9 +35,19 @@ import {navigationRef, navigate} from './src/utils/navigationRef';
 import {fcmApi} from './src/features/fcm/fccm-api';
 import {restoreSession} from './src/features/auth/auth';
 import {loadSecureSession} from './src/utils/secureStorage';
+import {baseApi} from './src/features/base/base-api';
+
+// Sunday / holiday work: a request or decision changes what Home allows
+// (get_pjp_next_action), so reload it and the day-off status.
+function refreshHolidayWork(data?: Record<string, any>) {
+  if (data?.type === 'holiday_work' || data?.type === 'holiday_work_status') {
+    store.dispatch(baseApi.util.invalidateTags(['HolidayWork', 'PJP']));
+  }
+}
 
 function handleNotificationPress(data: Record<string, any>) {
   if (!data?.type) return;
+  refreshHolidayWork(data);
   switch (data.type) {
     case 'late_checkin':
       navigate('LateCheckinApprovalScreen');
@@ -50,6 +60,12 @@ function handleNotificationPress(data: Record<string, any>) {
       break;
     case 'pjp_reopen_status':
       // Approved: Home refetches the PJP state on focus.
+      navigate('Home');
+      break;
+    case 'holiday_work':
+      navigate('HolidayWorkApprovalScreen');
+      break;
+    case 'holiday_work_status':
       navigate('Home');
       break;
     case 'expense_claim':
@@ -129,6 +145,8 @@ function App(): React.JSX.Element {
         const body = (remoteMessage.notification?.body ||
           remoteMessage.data?.body ||
           '') as string;
+        // App open: reload at once so Home shows Create PJP after approval
+        refreshHolidayWork(remoteMessage.data as Record<string, any>);
         await displayNotification(title, body, remoteMessage.data);
       },
     );

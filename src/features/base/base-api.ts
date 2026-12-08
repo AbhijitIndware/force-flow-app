@@ -1908,7 +1908,7 @@ export const baseApi = createApi({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['HolidayWork'],
+      invalidatesTags: ['HolidayWork', 'PJP'],
     }),
 
     // Employee: withdraw own Pending request.
@@ -1918,7 +1918,7 @@ export const baseApi = createApi({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['HolidayWork'],
+      invalidatesTags: ['HolidayWork', 'PJP'],
     }),
 
     // Employee: own requests, newest first.

@@ -2637,7 +2637,9 @@ export type PjpAllowedAction =
   | 'MARK_ACTIVITY'
   | 'END_ACTIVITY_CHECKOUT'
   | 'VIEW_REPORTS'
-  | 'REQUEST_LATE_CHECKIN';
+  | 'REQUEST_LATE_CHECKIN'
+  /** Day off without the manager's approval: ask to work (holiday_work_api) */
+  | 'REQUEST_HOLIDAY_WORK';
 
 export interface RGetPjpNextAction {
   message: {
@@ -2660,6 +2662,8 @@ export interface pjpWorkflowDataType {
   pjp_data: PjpDataResponse;
   late_checkin_info: LateCheckInInfo;
   live_working_hours?: LiveWorkingHours;
+  /** Why Create / Start PJP is held on a day off (same as `message`), else null */
+  day_off_hold?: string | null;
 }
 export type PjpDataResponse = {
   pjp_details: {

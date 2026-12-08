@@ -23,6 +23,8 @@ import {
   NotificationItem as ApiNotificationItem,
 } from '../features/fcm/fccm-api';
 import {navigate} from '../utils/navigationRef';
+import {store} from '../store/store';
+import {baseApi} from '../features/base/base-api';
 import { BellOff } from 'lucide-react-native';
 import EmptyState from '../components/ui/EmptyState';
 
@@ -78,9 +80,12 @@ function handleNotificationTap(item: ApiNotificationItem) {
       navigate('Home');
       break;
     case 'holiday_work':
+      store.dispatch(baseApi.util.invalidateTags(['HolidayWork']));
       navigate('HolidayWorkApprovalScreen');
       break;
     case 'holiday_work_status':
+      // Approved / rejected changes what Home allows: reload it
+      store.dispatch(baseApi.util.invalidateTags(['HolidayWork', 'PJP']));
       navigate('Home');
       break;
     case 'expense_claim':
