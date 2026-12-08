@@ -21,6 +21,7 @@ import { imageBaseUrl } from '../../../../features/apiBaseUrl';
 import { MapPin, Building2, CalendarDays, Search, X, ChevronRight } from 'lucide-react-native';
 import { windowHeight } from '../../../../utils/utils';
 import { usePagedList } from '../../../../hooks/usePagedList';
+import EmptyState from '../../../ui/EmptyState';
 
 const { width } = Dimensions.get('window');
 
@@ -277,13 +278,7 @@ const StoreTabContent = ({ navigation, setTotalCount }: any) => {
                 ) : null
               }
               ListEmptyComponent={
-                <View style={styles.centered}>
-                  {!isFetching && (
-                    <Text style={{ color: 'gray', fontSize: 16 }}>
-                      No Store Found
-                    </Text>
-                  )}
-                </View>
+                isFetching ? null : <EmptyState message="No stores found" />
               }
             />
           )}

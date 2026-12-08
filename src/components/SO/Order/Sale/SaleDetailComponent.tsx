@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import React, { useCallback, useRef, useState } from 'react';
 import { RSoDetailData } from '../../../../types/baseType';
-import { soStatusColors } from '../../../../utils/utils';
+import { soStatusColors, formatINR} from '../../../../utils/utils';
 import {
   useAmendSaleOrderMutation,
   useCancelSaleOrderMutation,
@@ -178,7 +178,7 @@ const SaleDetailComponent = ({ detail, navigation, refetch }: Props) => {
       <View style={D.statsRow}>
         <View style={D.statBox}>
           <Text style={D.statLabel}>Grand Total</Text>
-          <Text style={D.statValue}>₹{order_details.grand_total}</Text>
+          <Text style={D.statValue}>{formatINR(order_details.grand_total)}</Text>
         </View>
         <View style={D.statDivider} />
         <View style={D.statBox}>
@@ -224,11 +224,11 @@ const SaleDetailComponent = ({ detail, navigation, refetch }: Props) => {
               </View>
               <View style={D.itemChip}>
                 <Text style={D.itemChipLabel}>Rate</Text>
-                <Text style={D.itemChipValue}>₹{item.rate}</Text>
+                <Text style={D.itemChipValue}>{formatINR(item.rate)}</Text>
               </View>
               <View style={[D.itemChip, { backgroundColor: '#EEF2FF' }]}>
                 <Text style={D.itemChipLabel}>Amount</Text>
-                <Text style={[D.itemChipValue, { color: '#534AB7' }]}>₹{item.amount}</Text>
+                <Text style={[D.itemChipValue, { color: '#534AB7' }]}>{formatINR(item.amount)}</Text>
               </View>
             </View>
           </View>
@@ -237,14 +237,14 @@ const SaleDetailComponent = ({ detail, navigation, refetch }: Props) => {
 
       {/* ── Totals ── */}
       <Section icon="calculator-outline" title="Totals">
-        <InfoRow label="Subtotal" value={`₹${totals.total}`} />
-        <InfoRow label="Taxes" value={`₹${totals.total_taxes_and_charges}`} />
+        <InfoRow label="Subtotal" value={formatINR(totals.total)} />
+        <InfoRow label="Taxes" value={formatINR(totals.total_taxes_and_charges)} />
         <View style={[D.row, D.grandTotalRow]}>
           <Text style={D.grandTotalLabel}>Grand Total</Text>
-          <Text style={D.grandTotalValue}>₹{totals.grand_total}</Text>
+          <Text style={D.grandTotalValue}>{formatINR(totals.grand_total)}</Text>
         </View>
         {totals.rounded_total && (
-          <InfoRow label="Rounded" value={`₹${totals.rounded_total}`} />
+          <InfoRow label="Rounded" value={formatINR(totals.rounded_total)} />
         )}
       </Section>
 

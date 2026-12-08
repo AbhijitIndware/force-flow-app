@@ -96,11 +96,7 @@ const PartnersScreen = ({navigation, route}: Props) => {
 
               {/* <TouchableOpacity
                 style={styles.actionLink}
-                onPress={() =>
-                  index === 0
-                    ? navigation.navigate('AddDistributorScreen')
-                    : navigation.navigate('AddStoreScreen')
-                }>
+                onPress={() => navigation.navigate('AddStoreScreen')}>
                 <CirclePlus strokeWidth={1.4} color={Colors.orange} size={15} />
                 <Text style={styles.actionLinkText}>
                   Add {index === 0 ? 'Distributor' : 'Store'}
@@ -187,6 +183,8 @@ const PartnersScreen = ({navigation, route}: Props) => {
         </View>
       )}
 
+      {/* Distributor tab: Create Distributor (a Sub Stockist; the office adds
+          the other groups). Store tab: Create Store. */}
       <View
         style={{
           position: 'absolute',
@@ -206,7 +204,7 @@ const PartnersScreen = ({navigation, route}: Props) => {
           }>
           <CirclePlus strokeWidth={1.4} color={Colors.white} />
           <Text style={styles.checkinButtonText}>
-            {`Add ${index === 0 ? 'Distributor' : 'Store'}`}
+            {index === 0 ? 'Create Distributor' : 'Create Store'}
           </Text>
         </TouchableOpacity>
       </View>

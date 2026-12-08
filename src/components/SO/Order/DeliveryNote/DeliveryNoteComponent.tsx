@@ -27,6 +27,7 @@ import {usePagedList} from '../../../../hooks/usePagedList';
 import {IDistributorDeliveryNote} from '../../../../types/baseType';
 import {windowHeight} from '../../../../utils/utils';
 import {formatQty} from '../orderListUtils';
+import EmptyState from '../../../ui/EmptyState';
 
 const {width} = Dimensions.get('window');
 const PAGE_SIZE = 10;
@@ -236,11 +237,7 @@ const DeliveryNoteComponent = ({navigation}: any) => {
               <ActivityIndicator size="large" />
             </View>
           ) : deliveryNotes.length === 0 ? (
-            <View style={styles.centered}>
-              <Text style={{fontSize: 16, color: 'gray'}}>
-                No deliveries yet
-              </Text>
-            </View>
+            <EmptyState message="No deliveries yet" />
           ) : (
             <FlatList
               data={deliveryNotes}

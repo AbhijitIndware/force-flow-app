@@ -12,54 +12,83 @@ type Props = {
   navigation: any;
 };
 
-const DistributorDetailComponent = ({distributor, navigation}: Props) => {
+const isEmpty = (v: unknown) =>
+  v === undefined || v === null || String(v).trim() === '';
+
+/** A row only when it has a value. */
+const Row = ({
+  label,
+  value,
+  lines,
+}: {
+  label: string;
+  value?: any;
+  lines?: number;
+}) =>
+  isEmpty(value) ? null : <InfoRow label={label} value={value} lines={lines} />;
+
+// Only a Sub Stockist in the user's own list can be updated from the app
+// (can_edit); Stockiest and Super Stockiest are view-only.
+const DistributorDetailComponent = ({distributor: d, navigation}: Props) => {
+  const hasCreatedBy = [d.employee_name, d.reports_to_name, d.designation].some(
+    v => !isEmpty(v),
+  );
+
   return (
     <View style={styles.container}>
       {/* ---------- Header Card ---------- */}
-      <View style={styles.headerCard}>
-        <Text style={styles.distributorName}>
-          {distributor.distributor_name}
-        </Text>
-
-        {distributor.can_edit && (
+      {d.can_edit === true && (
+        <View style={styles.headerCard}>
+          <Text style={styles.distributorName}>
+            Update {d.distributor_name}
+          </Text>
           <TouchableOpacity
             style={styles.editBtn}
+            accessibilityLabel="Edit Distributor"
             onPress={() =>
               navigation.navigate('AddDistributorScreen', {
-                distributorId: distributor.name,
+                distributorId: d.name,
               })
             }>
             <Icon name="edit" size={20} color={Colors.white} />
           </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
 
       <Section title="Basic Info" icon="business">
-        <InfoRow label="Name" value={distributor.distributor_name} />
-        <InfoRow label="Group" value={distributor.distributor_group} />
-        <InfoRow label="Distributor Code" value={distributor.distributor_code} />
-        <InfoRow label="SAP Code" value={distributor.distributor_sap_code} />
-        <InfoRow label="Mobile" value={distributor.mobile} />
-        <InfoRow label="Email" value={distributor.email} />
+        <Row label="Name" value={d.distributor_name} />
+        <Row label="SAP Code" value={d.distributor_sap_code} />
+        <Row label="System Code" value={d.distributor_code} />
+        <Row label="Status" value={d.status} />
+        <Row label="Group" value={d.distributor_group} />
+        <Row label="Contact Person" value={d.contact_person} />
+        <Row label="Mobile" value={d.mobile} />
+        <Row label="Email" value={d.email} />
+        <Row label="GST No." value={d.gst_no} />
       </Section>
 
       {/* -------- Location -------- */}
       <Section title="Location" icon="location-on">
-        <InfoRow label="Zone" value={distributor.zone} />
-        <InfoRow label="State" value={distributor.state} />
-        <InfoRow label="City" value={distributor.city} />
+        <Row label="Zone" value={d.zone} />
+        <Row label="State" value={d.state} />
+        <Row label="City" value={d.city} />
+        <Row label="Pin Code" value={d.pin_code} />
+        {/* Full address: it wraps in the same right-hand column. */}
+        <Row label="Address" value={d.address} lines={0} />
       </Section>
 
-      {/* -------- Assigned To (set by the server, read-only) -------- */}
-      <Section title="Assigned To" icon="person">
-        <InfoRow label="Employee" value={distributor.employee || undefined} />
-        <InfoRow label="Reports To" value={distributor.reports_to || undefined} />
-        <InfoRow label="Designation" value={distributor.designation || undefined} />
-      </Section>
+      {/* -------- Created By (empty for most old distributors) -------- */}
+      {hasCreatedBy && (
+        <Section title="Created By" icon="person">
+          <Row label="Name" value={d.employee_name} />
+          <Row label="Manager" value={d.reports_to_name} />
+          <Row label="Manager's Designation" value={d.designation} />
+        </Section>
+      )}
 
       {/* -------- Stores -------- */}
       <Section title="Stores" icon="store">
-        <InfoRow label="Stores" value={distributor.store_count} />
+        <InfoRow label="Stores" value={d.store_count ?? 0} />
       </Section>
     </View>
   );

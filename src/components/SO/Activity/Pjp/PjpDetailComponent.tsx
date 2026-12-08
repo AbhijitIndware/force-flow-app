@@ -17,8 +17,10 @@ import {Fonts} from '../../../../constants';
 import {
   useEndPjpMutation,
   useStartPjpMutation,
+  useGetPjpNextActionQuery,
 } from '../../../../features/base/base-api';
 import {
+  formatStoreDistance,
   getCurrentLocation,
   requestLocationPermission,
 } from '../../../../utils/utils';
@@ -34,6 +36,8 @@ type Props = {
   detail: PjpDailyStore;
   navigation: any;
   refetch: any;
+  // Re-reads the phone's location (pull-to-refresh), for store distances.
+  refreshLocation?: () => Promise<unknown>;
 };
 
 const STATUS_CONFIG = {
@@ -57,7 +61,12 @@ const STATUS_CONFIG = {
   },
 };
 
-const PjpDetailComponent = ({detail, navigation, refetch}: Props) => {
+const PjpDetailComponent = ({
+  detail,
+  navigation,
+  refetch,
+  refreshLocation,
+}: Props) => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
   const [updatePjpRoute] = useStartPjpMutation(); // unused but kept for type compat
@@ -71,6 +80,21 @@ const PjpDetailComponent = ({detail, navigation, refetch}: Props) => {
   const isCompleted = pjpStatus === null || pjpStatus === 'Completed';
   const isRunning = pjpStatus === 'Running';
   const isToday = moment(detail?.date, 'YYYY-MM-DD').isSame(moment(), 'day');
+
+  // The server decides whether a PJP can start (e.g. not while an overnight
+  // trip is still open), so Start PJP and the Overnight switch follow
+  // allowed_actions, not just the date. Start/End invalidate 'PJP', which
+  // refetches this.
+  const {data: nextActionData} = useGetPjpNextActionQuery();
+  const canStartPjp =
+    nextActionData?.message?.data?.allowed_actions?.includes('START_PJP') ??
+    false;
+  const hideStartPjp = !isCompleted && !isRunning && isToday && !canStartPjp;
+  // Sunday / holiday without approval: the server leaves out START_PJP and
+  // says why in day_off_hold.
+  const dayOffHold = hideStartPjp
+    ? nextActionData?.message?.data?.day_off_hold
+    : null;
 
   const statusKey = isCompleted
     ? 'Completed'
@@ -101,10 +125,15 @@ const PjpDetailComponent = ({detail, navigation, refetch}: Props) => {
     }
   }, [isRunning]);
 
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 2000);
-  }, []);
+    try {
+      await refreshLocation?.();
+      await refetch?.();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshLocation, refetch]);
 
   const getParsedLocation = async () => {
     const hasPermission = await requestLocationPermission();
@@ -143,6 +172,14 @@ const PjpDetailComponent = ({detail, navigation, refetch}: Props) => {
           text2: getSafeServerMessage(res.message.message) ?? '',
         });
         refetch?.();
+      } else {
+        // e.g. a Sunday / holiday without the manager's approval
+        Toast.show({
+          type: 'error',
+          text1: '❌ Failed to start PJP',
+          text2:
+            getSafeServerMessage(res?.message?.message) ?? 'Please try again',
+        });
       }
     } catch (err: any) {
       Toast.show({
@@ -283,7 +320,7 @@ const PjpDetailComponent = ({detail, navigation, refetch}: Props) => {
       )}
 
       {/* ── Outstation Toggle (when pending / ready to start) ── */}
-      {!isCompleted && !isRunning && isToday && (
+      {!isCompleted && !isRunning && isToday && canStartPjp && (
         <View style={styles.outstationToggleRow}>
           <View style={styles.outstationToggleInfo}>
             <Text style={styles.outstationToggleLabel}>
@@ -302,53 +339,64 @@ const PjpDetailComponent = ({detail, navigation, refetch}: Props) => {
         </View>
       )}
 
-      {/* ── Action Button ── */}
-      <TouchableOpacity
-        style={[
-          styles.actionButton,
-          isCompleted && styles.actionCompleted,
-          isRunning && styles.actionRunning,
-          !isCompleted && !isRunning && styles.actionStart,
-          loading && styles.actionLoading,
-          !isToday && !isCompleted && !isRunning && styles.actionDisabled,
-        ]}
-        onPress={handleActionPress}
-        activeOpacity={0.88}
-        disabled={loading || isCompleted || (!isRunning && !isToday)}>
-        <View style={styles.actionInner}>
-          <View style={styles.actionIconWrap}>
-            <Text style={styles.actionIcon}>
-              {isCompleted ? '✓' : isRunning ? '⏹' : '▶'}
-            </Text>
-          </View>
-          <View>
-            <Text style={styles.actionTitle}>
-              {loading
-                ? 'Please wait...'
-                : isCompleted
+      {dayOffHold ? (
+        <View style={styles.dayOffHold}>
+          <Ionicons name="sunny" size={16} color="#B45309" />
+          <Text style={styles.dayOffHoldText}>{dayOffHold}</Text>
+        </View>
+      ) : null}
+
+      {/* ── Action Button ── (no Start PJP when the server doesn't allow it) */}
+      {!hideStartPjp && (
+        <TouchableOpacity
+          style={[
+            styles.actionButton,
+            isCompleted && styles.actionCompleted,
+            isRunning && styles.actionRunning,
+            !isCompleted && !isRunning && styles.actionStart,
+            loading && styles.actionLoading,
+            !isToday && !isCompleted && !isRunning && styles.actionDisabled,
+          ]}
+          onPress={handleActionPress}
+          activeOpacity={0.88}
+          disabled={loading || isCompleted || (!isRunning && !isToday)}>
+          <View style={styles.actionInner}>
+            <View style={styles.actionIconWrap}>
+              <Text style={styles.actionIcon}>
+                {isCompleted ? '✓' : isRunning ? '⏹' : '▶'}
+              </Text>
+            </View>
+            <View>
+              <Text style={styles.actionTitle}>
+                {loading
+                  ? 'Please wait...'
+                  : isCompleted
                   ? 'Plan Completed'
                   : isRunning
-                    ? 'End PJP'
-                    : !isToday
-                      ? 'Not Today\'s Plan'
-                      : 'Start PJP'}
-            </Text>
-            <Text style={styles.actionSub}>
-              {loading
-                ? 'Fetching your location...'
-                : isCompleted
+                  ? 'End PJP'
+                  : !isToday
+                  ? "Not Today's Plan"
+                  : 'Start PJP'}
+              </Text>
+              <Text style={styles.actionSub}>
+                {loading
+                  ? 'Fetching your location...'
+                  : isCompleted
                   ? 'Route plan is completed'
                   : isRunning
-                    ? detail?.is_overnight_outstation_journey === 1
-                      ? 'Tap to finish outstation route'
-                      : 'Tap to finish PJP route'
-                    : !isToday
-                      ? `PJP date: ${moment(detail?.date, 'YYYY-MM-DD').format('DD MMM YYYY')}`
-                      : 'Tap to begin route'}
-            </Text>
+                  ? detail?.is_overnight_outstation_journey === 1
+                    ? 'Tap to finish outstation route'
+                    : 'Tap to finish PJP route'
+                  : !isToday
+                  ? `PJP date: ${moment(detail?.date, 'YYYY-MM-DD').format(
+                      'DD MMM YYYY',
+                    )}`
+                  : 'Tap to begin route'}
+              </Text>
+            </View>
           </View>
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+      )}
 
       {/* ── Planned Activities ── */}
       {detail.planned_activities && detail.planned_activities.length > 0 && (
@@ -433,6 +481,19 @@ const PjpDetailComponent = ({detail, navigation, refetch}: Props) => {
                     </>
                   ) : null}
                 </View>
+                {(() => {
+                  // Server's distance from the phone; the list is nearest first.
+                  const distance = formatStoreDistance(item.distance_m);
+                  return distance ? (
+                    <Text
+                      style={[
+                        styles.storeDistance,
+                        distance.muted && styles.storeDistanceMuted,
+                      ]}>
+                      {distance.text}
+                    </Text>
+                  ) : null;
+                })()}
               </View>
             </View>
 
@@ -490,6 +551,21 @@ const GRAY_800 = '#1f2937';
 const GRAY_900 = '#111827';
 
 const styles = StyleSheet.create({
+  dayOffHold: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 12,
+  },
+  dayOffHoldText: {
+    flex: 1,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: '#92400E',
+    lineHeight: 18,
+  },
   container: {
     flex: 1,
     backgroundColor: GRAY_50,
@@ -767,6 +843,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   storeMeta: {fontSize: 12, color: GRAY_400},
+  storeDistance: {
+    fontSize: 12,
+    color: ACCENT,
+    fontFamily: Fonts.medium,
+    marginTop: 2,
+  },
+  storeDistanceMuted: {color: GRAY_400, fontFamily: Fonts.regular},
   metaDot: {fontSize: 12, color: GRAY_200, marginHorizontal: 2},
 
   /* Warehouse */

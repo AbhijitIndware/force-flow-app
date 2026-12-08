@@ -25,6 +25,7 @@ import { Size } from '../../../utils/fontSize';
 import { DeliveryNoteItem } from '../../../types/distributorType';
 import { flexRow } from '../../../utils/styles';
 import { DistributorAppStackParamList } from '../../../types/Navigation';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
     DistributorAppStackParamList,
@@ -191,15 +192,14 @@ const DeliveryNotesScreen = ({ navigation }: Props) => {
 
     const renderEmpty = () =>
         !isFetching ? (
-            <View style={styles.emptyState}>
-                <Truck size={44} color={C.textMuted} />
-                <Text style={styles.emptyTitle}>No Delivery Notes</Text>
-                <Text style={styles.emptySubtitle}>
-                    {search
-                        ? 'Try adjusting your search or filter'
-                        : 'No delivery notes found for the selected filter'}
-                </Text>
-            </View>
+            <EmptyState
+                icon={Truck}
+                message={
+                    search
+                        ? 'No delivery notes match your search'
+                        : 'No delivery notes found for the selected filter'
+                }
+            />
         ) : null;
 
     return (

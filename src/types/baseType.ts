@@ -2,31 +2,29 @@ import { ApiResponse, Filters, PaginationInfo } from './Navigation';
 
 // Employee, Reports To, Designation and Distributor Code are set by the
 // server from the logged-in user, so the app no longer sends them.
+// Create / Update Distributor (Sub Stockist only). distributor_group may be
+// left out: the server sets it. There is no SAP code from the app.
+export type DistributorFormFields = {
+  distributor_name: string;
+  distributor_group?: string;
+  contact_person?: string;
+  mobile: string;
+  email: string;
+  gst_no?: string;
+  zone: string;
+  state: string;
+  city?: string;
+  pin_code?: string;
+  address?: string;
+};
+
 export interface IAddDistributorPayload {
-  data: {
-    distributor_name: string;
-    distributor_sap_code: string;
-    distributor_group: string;
-    mobile: string;
-    email: string;
-    zone: string;
-    state: string;
-    city: string;
-  };
+  data: DistributorFormFields;
 }
 
+/** `name` is the ID (e.g. SUB-00024); it never changes on edit. */
 export interface IUpdateDistributorPayload {
-  data: {
-    name: string;
-    distributor_name: string;
-    distributor_sap_code: string;
-    distributor_group: string;
-    mobile: string;
-    email: string;
-    zone: string;
-    state: string;
-    city: string;
-  };
+  data: { name: string } & Partial<DistributorFormFields>;
 }
 
 export interface IAddStorePayload {
@@ -126,6 +124,9 @@ export interface StoreDataById {
   city: string;
   pin_code: string;
   distributor: string;
+  distributor_name?: string;
+  /** Edit Store: false when the office setting blocks changing it. */
+  can_change_distributor?: boolean | 0 | 1;
   address: string;
   weekly_off: string;
 
@@ -797,6 +798,9 @@ export interface Store {
   warehouse: Warehouse[];
   store_image?: string;
   is_unplanned?: 0 | 1;
+  // Sent only when the request had current_location; null = no map location.
+  distance_m?: number | null;
+  distance_km?: number | null;
 }
 
 export interface Warehouse {
@@ -895,6 +899,8 @@ export interface RPjpDailyStoresForEdit {
         created_by_employee_name: string;
         warehouse_id: string;
         is_unplanned?: 0 | 1;
+        distance_m?: number | null;
+        distance_km?: number | null;
       }[];
       planned_activities: {
         activity_type: string;
@@ -928,7 +934,13 @@ export interface RProdCount {
   };
 }
 export interface Counts {
+  /** Stores in today's PJP plus any store visited outside it. */
   total_stores: number;
+  /** Stores checked in today. */
+  visited_calls?: number;
+  /** Checked-in stores with an order booked today (approved or pending). */
+  productive_calls?: number;
+  /** Kept for older APKs only; the call cards no longer read it. */
   status_counts: {
     Pending: number;
     Visited: number;
@@ -1098,7 +1110,8 @@ export interface RDistributorList {
 export interface DistributorDetails {
   name: string;
   distributor_name: string;
-  distributor_sap_code: string;
+  /** Empty (null or "") for a Sub Stockist. */
+  distributor_sap_code: string | null;
   distributor_code: string;
   distributor_group: string;
   mobile: string;
@@ -1106,12 +1119,23 @@ export interface DistributorDetails {
   zone: string;
   state: string;
   city: string;
-  // Set by the server from the user who added the distributor; read-only.
+  pin_code?: string;
+  address?: string;
+  /** Active / Inactive */
+  status?: string;
+  contact_person?: string;
+  gst_no?: string;
+  // Who added the distributor (empty for most old ones); read-only.
   employee?: string;
+  employee_name?: string;
   reports_to: string;
+  reports_to_name?: string;
+  /** The manager's designation. */
   designation: string;
   store_count: number;
-  can_edit: boolean;
+  /** Update Distributor only when true: false for every Stockiest and Super
+   *  Stockiest, and for a Sub Stockist outside the user's own list. */
+  can_edit?: boolean;
 }
 
 export interface RDistributorDetails {
@@ -2107,7 +2131,13 @@ type AsmAttendanceRecord = {
   total_working_days: number;
   days_present: number;
   days_absent: number;
+  half_days?: number;
+  leave_days?: number;
   attendance_rate: number;
+  /** When the period includes today: Present, Half Day, Work From Home,
+   *  On Leave, Off or "Not checked in". */
+  today_status?: string | null;
+  today_check_in?: string | null;
 };
 
 type AttendanceSummary = {
@@ -2115,6 +2145,9 @@ type AttendanceSummary = {
   present: number;
   absent: number;
   attendance_rate: number;
+  /** When the period includes today: team members checked in today. */
+  present_today?: number;
+  team_size?: number;
 };
 
 type AttendancePeriod = {
@@ -2130,6 +2163,34 @@ export type AsmAttendanceResponse = {
   period: AttendancePeriod;
   summary: AttendanceSummary;
   records: AsmAttendanceRecord[];
+};
+
+// ─── My month (Home for someone without a team) ─────────────────────────────
+
+export type MyMonthResponse = {
+  success: boolean;
+  visits?: {
+    planned?: number;
+    planned_visited?: number;
+    unplanned?: number;
+    all_visits?: number;
+  };
+  orders?: {
+    approved?: number;
+    value?: number;
+    waiting_for_approval?: number;
+    waiting_value?: number;
+    target?: number;
+    achievement_pct?: number;
+  };
+  attendance?: {
+    working_days?: number;
+    days_present?: number;
+    days_absent?: number;
+    leave_days?: number;
+    attendance_rate?: number;
+    today_status?: string | null;
+  };
 };
 
 // ─── Target vs Achievement — Types ───────────────────────────────────────────
@@ -2576,7 +2637,9 @@ export type PjpAllowedAction =
   | 'MARK_ACTIVITY'
   | 'END_ACTIVITY_CHECKOUT'
   | 'VIEW_REPORTS'
-  | 'REQUEST_LATE_CHECKIN';
+  | 'REQUEST_LATE_CHECKIN'
+  /** Day off without the manager's approval: ask to work (holiday_work_api) */
+  | 'REQUEST_HOLIDAY_WORK';
 
 export interface RGetPjpNextAction {
   message: {
@@ -2599,6 +2662,8 @@ export interface pjpWorkflowDataType {
   pjp_data: PjpDataResponse;
   late_checkin_info: LateCheckInInfo;
   live_working_hours?: LiveWorkingHours;
+  /** Why Create / Start PJP is held on a day off (same as `message`), else null */
+  day_off_hold?: string | null;
 }
 export type PjpDataResponse = {
   pjp_details: {
@@ -2609,6 +2674,8 @@ export type PjpDataResponse = {
     travel_distance: number;
     is_overnight_outstation_journey?: number;
     beat_plan: string | null;
+    /** The PJP's own date (YYYY-MM-DD); earlier than today for a trip left open. */
+    date?: string;
   };
   stores: {
     store: string;
@@ -2831,6 +2898,19 @@ export interface IPromoterHomeData {
     ddn_target: number;
     ddn_value: number;
     order_count: number;
+    // In pieces (promoter targets are set in pieces), for "My month".
+    /** "2026-11" */
+    month?: string;
+    target_qty?: number;
+    sold_qty?: number;
+    achieved_pct?: number;
+    focus_target_qty?: number;
+    focus_sold_qty?: number;
+    focus_pct?: number;
+    /** Place among all promoters, refreshed hourly; empty for a new promoter
+     *  or a month without targets. */
+    rank?: number | null;
+    rank_of?: number | null;
   };
   alerts: {
     below_norm_sku_count: number;
@@ -3898,4 +3978,124 @@ export interface ICorrectCustomerReturn {
   items: {item_code: string; can_sell: number; cant_sell: number}[];
   reason?: string;
   remarks?: string;
+}
+
+// ── PJP reopen (pjp_apis.pjp_reopen_api) ────────────────────────────────────
+// An employee who ended today's PJP by mistake asks their manager to reopen it.
+export type PjpReopenStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface PjpReopenRequest {
+  name: string;
+  employee?: string;
+  employee_name: string;
+  pjp: string;
+  date: string;
+  reason: string;
+  status: PjpReopenStatus;
+  manager_remarks?: string | null;
+  creation: string;
+  can_decide?: boolean;
+}
+
+export interface RGetMyPjpReopenStatus {
+  message: {
+    success?: boolean;
+    message?: string;
+    can_request?: boolean;
+    data?: Partial<PjpReopenRequest> | null;
+  };
+}
+
+export interface RRequestPjpReopen {
+  message: {
+    success: boolean;
+    message: string;
+    request_id?: string;
+  };
+}
+
+export interface RGetPjpReopenRequests {
+  message: {
+    success?: boolean;
+    message?: string;
+    data: PjpReopenRequest[];
+  };
+}
+
+export interface IDecidePjpReopen {
+  request_id: string;
+  status: 'Approved' | 'Rejected';
+  manager_remarks?: string;
+}
+
+export interface RDecidePjpReopen {
+  message: {
+    success: boolean;
+    message: string;
+  };
+}
+
+// ── Sunday / holiday work (pjp_apis.holiday_work_api) ───────────────────────
+// On a Sunday or holiday, Start PJP needs the Reports To manager's approval
+// (when the Salesforce Settings switch is on).
+export type HolidayWorkRequestStatus =
+  | 'Pending'
+  | 'Approved'
+  | 'Rejected'
+  | 'Cancelled';
+
+export interface HolidayWorkRequest {
+  name: string;
+  employee?: string;
+  employee_name?: string;
+  date: string;
+  day_off?: string;
+  reason?: string;
+  status: HolidayWorkRequestStatus;
+  manager_name?: string | null;
+  manager_remarks?: string | null;
+  decided_on?: string | null;
+  creation?: string;
+  can_decide?: boolean;
+}
+
+export interface HolidayWorkDayStatus {
+  date: string;
+  is_day_off: boolean;
+  /** e.g. "Sunday", "Holiday: Christmas", "Sunday, Holiday: …" */
+  day_off?: string | null;
+  /** Switch on, day off, and the employee has a manager */
+  approval_needed: boolean;
+  request?: Partial<HolidayWorkRequest> | null;
+  /** True when no approval is needed or it is Approved */
+  can_start: boolean;
+  /** Day off, today or later, no Pending/Approved request yet */
+  can_request: boolean;
+}
+
+interface HolidayWorkEnvelope<T> {
+  message: {
+    success?: boolean;
+    message?: string;
+    data?: T;
+  };
+}
+
+export type RGetHolidayWorkStatus = HolidayWorkEnvelope<HolidayWorkDayStatus>;
+export type RGetMyDaysOff = HolidayWorkEnvelope<HolidayWorkDayStatus[]>;
+export type RGetHolidayWorkRequests = HolidayWorkEnvelope<HolidayWorkRequest[]>;
+export interface RRequestHolidayWork {
+  message: {success?: boolean; message?: string; request_id?: string};
+}
+export type RHolidayWorkAction = HolidayWorkEnvelope<unknown>;
+
+export interface IRequestHolidayWork {
+  date: string;
+  reason: string;
+}
+
+export interface IDecideHolidayWork {
+  request_id: string;
+  status: 'Approved' | 'Rejected';
+  manager_remarks?: string;
 }

@@ -11,6 +11,8 @@ interface DropdownOption {
   value: string;
   disabled?: boolean;
   imageUrl?: string;
+  subLabel?: string;
+  subLabelMuted?: boolean;
 }
 
 interface ReusableDropdownProps {
@@ -36,6 +38,8 @@ interface ReusableDropdownProps {
   labelStyle?: any;
   height?: number;
   textSize?: number;
+  /** Shown when nothing is found. */
+  emptyText?: string;
 }
 
 const ReusableDropdown: React.FC<ReusableDropdownProps> = ({
@@ -60,6 +64,7 @@ const ReusableDropdown: React.FC<ReusableDropdownProps> = ({
   labelStyle,
   height,
   textSize,
+  emptyText,
 }) => {
   return (
     <View style={[styles.inputWrapper, {marginBottom}]}>
@@ -82,6 +87,7 @@ const ReusableDropdown: React.FC<ReusableDropdownProps> = ({
         selectedLabelOverride={selectedLabel}
         height={height}
         textSize={textSize}
+        emptyText={emptyText}
       />
       {error && <Text style={styles.error}>{error}</Text>}
     </View>

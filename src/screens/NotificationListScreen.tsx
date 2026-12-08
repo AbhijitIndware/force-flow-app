@@ -23,6 +23,10 @@ import {
   NotificationItem as ApiNotificationItem,
 } from '../features/fcm/fccm-api';
 import {navigate} from '../utils/navigationRef';
+import {store} from '../store/store';
+import {baseApi} from '../features/base/base-api';
+import { BellOff } from 'lucide-react-native';
+import EmptyState from '../components/ui/EmptyState';
 
 function getRelativeTime(creation: string): string {
   const created = new Date(creation.replace(' ', 'T'));
@@ -43,6 +47,12 @@ function getIconForType(type: string): string {
     case 'late_checkin':
     case 'late_checkin_status':
       return 'clock';
+    case 'pjp_reopen':
+    case 'pjp_reopen_status':
+      return 'rotate-ccw';
+    case 'holiday_work':
+    case 'holiday_work_status':
+      return 'sun';
     case 'expense_claim':
     case 'expense_claim_status':
       return 'dollar-sign';
@@ -63,6 +73,21 @@ function handleNotificationTap(item: ApiNotificationItem) {
     case 'late_checkin_status':
       navigate('NotificationListScreen');
       break;
+    case 'pjp_reopen':
+      navigate('PjpReopenApprovalScreen');
+      break;
+    case 'pjp_reopen_status':
+      navigate('Home');
+      break;
+    case 'holiday_work':
+      store.dispatch(baseApi.util.invalidateTags(['HolidayWork']));
+      navigate('HolidayWorkApprovalScreen');
+      break;
+    case 'holiday_work_status':
+      // Approved / rejected changes what Home allows: reload it
+      store.dispatch(baseApi.util.invalidateTags(['HolidayWork', 'PJP']));
+      navigate('Home');
+      break;
     case 'expense_claim':
       navigate('ExpenseApprovalScreen');
       break;
@@ -70,8 +95,10 @@ function handleNotificationTap(item: ApiNotificationItem) {
       navigate(claim_id ? 'ExpenseApprovalDetailScreen' : 'ExpenseScreen', claim_id ? {claimId: claim_id} : undefined);
       break;
     case 'leave_application':
+      navigate('LeaveApprovalScreen');
+      break;
     case 'leave_application_status':
-      navigate('NotificationListScreen');
+      navigate('LeaveScreen');
       break;
     default:
       navigate('NotificationListScreen');
@@ -199,13 +226,7 @@ const NotificationListScreen = () => {
   const renderEmpty = () => {
     if (isFetching) return null;
     return (
-      <View style={styles.emptyContainer}>
-        <Feather name="bell-off" size={48} color={Colors.gray} />
-        <Text style={styles.emptyTitle}>No notifications yet</Text>
-        <Text style={styles.emptySubtitle}>
-          You're all caught up! New notifications will appear here.
-        </Text>
-      </View>
+      <EmptyState icon={BellOff} message="No notifications yet" />
     );
   };
 

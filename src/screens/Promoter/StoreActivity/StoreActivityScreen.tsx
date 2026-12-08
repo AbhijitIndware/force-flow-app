@@ -34,6 +34,7 @@ import {
   Plus,
 } from 'lucide-react-native';
 import moment from 'moment';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   PromoterAppStackParamList,
@@ -310,14 +311,12 @@ const StoreActivityScreen = ({navigation}: Props) => {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
           }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Camera size={60} color={Colors.lightGray} strokeWidth={1} />
-              <Text style={styles.emptyText}>
-                {isFetching
-                  ? 'Loading activities…'
-                  : 'No store activities found'}
-              </Text>
-            </View>
+            <EmptyState
+              icon={Camera}
+              message={
+                isFetching ? 'Loading activities…' : 'No store activities found'
+              }
+            />
           }
         />
       )}

@@ -1,4 +1,3 @@
-import moment from 'moment';
 import React from 'react';
 import {
   ScrollView,
@@ -25,6 +24,15 @@ import {
   ListOrdered,
 } from 'lucide-react-native';
 import { useGetAsmTeamDetailQuery } from '../../../features/base/base-api';
+import {formatINR} from '../../../utils/utils';
+import {
+  asmPeriodLabel,
+  attendanceLook,
+  isTodayPeriod,
+  readAsmPeriod,
+  shortDate,
+} from '../../../utils/asmPeriod';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -38,16 +46,12 @@ type Props = {
 
 const TeamDetailScreen = ({ navigation, route }: Props) => {
   const { employee_id } = route?.params ?? {};
-  const rawDate = route?.params?.date;
-  const date: string =
-    rawDate instanceof Date
-      ? moment(rawDate).format('YYYY-MM-DD')
-      : typeof rawDate === 'string'
-        ? rawDate
-        : moment().format('YYYY-MM-DD');
+  // Same dates and store type as the dashboard card that was tapped.
+  const period = readAsmPeriod(route?.params);
+  const { date, from_date, to_date, store_type, isRange } = period;
 
   const { data, isFetching, isError, refetch } = useGetAsmTeamDetailQuery(
-    { employee: employee_id, date },
+    { employee: employee_id, date, from_date, to_date, store_type },
     { skip: !employee_id || !date, refetchOnMountOrArgChange: true },
   );
 
@@ -84,6 +88,7 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
     );
   }
 
+  const look = attendanceLook(emp?.attendance_status, isTodayPeriod(period));
   const initials = emp?.employee_name
     ? emp.employee_name
       .split(' ')
@@ -108,6 +113,9 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
             navigation.navigate('DetailByUserScreen', {
               employee_id,
               date,
+              from_date,
+              to_date,
+              ...(store_type ? { store_type } : {}),
             })
           }>
           <View style={styles.profileHeader}>
@@ -119,38 +127,29 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
               <Text style={styles.profileDesig}>{emp?.designation ?? ''}</Text>
               <View style={styles.dateRow}>
                 <CalendarDays size={14} color="#828282" />
-                <Text style={styles.dateText}>Date: {String(date)}</Text>
-              </View>
-              {/* Attendance badge */}
-              <View
-                style={[
-                  styles.attBadge,
-                  {
-                    backgroundColor:
-                      emp?.attendance_status === 'Present'
-                        ? '#E7F8EA'
-                        : '#FBE8E8',
-                    borderColor:
-                      emp?.attendance_status === 'Present'
-                        ? '#0AB72A40'
-                        : '#D3101040',
-                  },
-                ]}>
-                <Text
-                  style={[
-                    styles.attBadgeText,
-                    {
-                      color:
-                        emp?.attendance_status === 'Present'
-                          ? '#0AB72A'
-                          : '#D31010',
-                    },
-                  ]}>
-                  {emp?.attendance_status ?? '—'}
+                <Text style={styles.dateText}>
+                  {isRange ? asmPeriodLabel(period) : `Date: ${date}`}
                 </Text>
               </View>
+              {/* One date: attendance badge. Two dates: none, only the days line. */}
+              {!isRange && (
+                <View
+                  style={[
+                    styles.attBadge,
+                    { backgroundColor: look.bg, borderColor: `${look.color}40` },
+                  ]}>
+                  <Text style={[styles.attBadgeText, { color: look.color }]}>
+                    {look.label}
+                  </Text>
+                </View>
+              )}
               {emp?.check_in_time && (
-                <Text style={styles.checkInText}>Check-In: {emp.check_in_time}</Text>
+                <Text style={styles.checkInText}>
+                  {/* Two dates: check_in_time holds "21 of 25 days" */}
+                  {isRange
+                    ? `Present · ${emp.check_in_time}`
+                    : `Check-In: ${emp.check_in_time}`}
+                </Text>
               )}
             </View>
           </View>
@@ -165,7 +164,7 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
             <Text style={[styles.metricValue, { color: '#367CFF' }]}>
               {summary?.total_store ?? 0}
             </Text>
-            <Text style={styles.metricLabel}>Total Store</Text>
+            <Text style={styles.metricLabel}>Planned Stores</Text>
           </View>
 
           <View style={styles.metricCard}>
@@ -187,6 +186,17 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
             </Text>
             <Text style={styles.metricLabel}>Pending</Text>
           </View>
+
+          {/* Visits to stores not in the plan; they are in the list too. */}
+          <View style={styles.metricCard}>
+            <View style={[styles.metricIconWrap, { backgroundColor: '#FFF8E1' }]}>
+              <MapPin size={22} color="#FFB302" strokeWidth={2} />
+            </View>
+            <Text style={[styles.metricValue, { color: '#FFB302' }]}>
+              {summary?.unplanned ?? 0}
+            </Text>
+            <Text style={styles.metricLabel}>Unplanned</Text>
+          </View>
         </View>
 
         {/* Orders Summary Strip */}
@@ -201,7 +211,7 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
             <View style={styles.orderStripDivider} />
             <View style={styles.orderStripItem}>
               <Text style={[styles.orderStripVal, { color: '#367CFF' }]}>
-                ₹{msg.orders_summary.order_value}
+                {formatINR(msg.orders_summary.order_value)}
               </Text>
               <Text style={styles.orderStripLabel}>Value</Text>
             </View>
@@ -224,16 +234,18 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
         </View>
 
         {storeList.length === 0 ? (
-          <Text style={styles.emptyText}>No stores found</Text>
+          <EmptyState compact message="No stores found" />
         ) : (
-          storeList.map((store: any) => (
+          storeList.map((store: any, index: number) => (
             <TouchableOpacity
-              key={store.store_id}
+              key={`${store.store_id}-${index}`}
               style={styles.storeCard}
               onPress={() =>
                 navigation.navigate('DetailByStoreScreen', {
                   store_id: store.store_id,
                   date,
+                  from_date,
+                  to_date,
                   employee_id,
                 })
               }>
@@ -241,12 +253,27 @@ const TeamDetailScreen = ({ navigation, route }: Props) => {
                 <MapPin size={18} color="#FFB302" strokeWidth={2.5} />
               </View>
               <View style={styles.storeInfo}>
-                <Text style={styles.storeName}>{store.store_name}</Text>
+                <View style={styles.storeNameRow}>
+                  <Text style={styles.storeName} numberOfLines={1}>
+                    {store.store_name}
+                  </Text>
+                  {!!store.is_unplanned && (
+                    <View style={styles.unplannedTag}>
+                      <Text style={styles.unplannedText}>Unplanned</Text>
+                    </View>
+                  )}
+                </View>
                 <Text style={styles.storeSub}>
                   {store.store_type}
                   {store.city ? ` · ${store.city}` : ''}
                 </Text>
-                {store.check_in_time && (
+                {isRange ? (
+                  <Text style={styles.storeTime}>
+                    Visited {store.visited_days ?? 0} days · planned{' '}
+                    {store.planned_days ?? 0} days
+                    {store.last_visit ? ` · last ${shortDate(store.last_visit)}` : ''}
+                  </Text>
+                ) : store.check_in_time && (
                   <Text style={styles.storeTime}>
                     Check-In: {store.check_in_time}
                     {store.spent_time ? `  ·  ${store.spent_time}` : ''}
@@ -360,13 +387,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 14,
-    gap: 10,
+    gap: 8,
   },
   metricCard: {
     flex: 1,
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -471,13 +499,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   storeInfo: { flex: 1, marginLeft: 12 },
+  storeNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
   storeName: {
+    flexShrink: 1,
     fontSize: 14,
     color: '#1A1A1A',
     fontWeight: '600',
     fontFamily: Fonts.semiBold,
-    marginBottom: 2,
   },
+  unplannedTag: {
+    backgroundColor: '#FFF8E1',
+    borderColor: '#FFB30260',
+    borderWidth: 1,
+    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  unplannedText: { fontSize: 9, fontWeight: '700', color: '#FF7B00' },
   storeSub: { fontSize: 11, color: '#828282', fontFamily: Fonts.medium },
   storeTime: { fontSize: 10, color: '#828282', marginTop: 2 },
   statusBadge: {

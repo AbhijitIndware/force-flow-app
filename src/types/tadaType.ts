@@ -104,8 +104,10 @@ export interface ExpenseClaimData {
   home_to_start_km?: number | null;
   /** KM PJP End to Home (0 until the employee's home is entered) */
   end_to_home_km?: number | null;
-  /** KM Paid On: PJP km + both home legs */
+  /** Total km (home to home): home → PJP start + PJP km + PJP end → home */
   journey_km?: number | null;
+  /** PJP km, start to end only. Approver breakdown only; never shown to the field team. */
+  pjp_km?: number | null;
   /** Approver only: the ticks the approve sheet shows */
   approval_options?: ApprovalOption[];
   /** Approver only: why this claim must be approved on its own */
@@ -153,6 +155,8 @@ export interface Expense {
   mobile_number?: string | null;
   incidental_bill_month?: string | null;
   receipt_url?: string | null;
+  /** All receipts on the row (multi-attachment). Falls back to receipt_url. */
+  receipt_urls?: string[] | null;
   approver_note?: string | null;
 }
 
@@ -383,6 +387,8 @@ export interface AddExpenseRowPayload {
   description?: string;
   /** Receipt image/PDF. Attach as { mime, data } — stored as private file linked to the row */
   image?: ImagePayload;
+  /** Up to 5 bills for the row. If `image` is also sent it is stored as an extra first bill. */
+  images?: ImagePayload[];
 
   // Conditional parameters based on expense_type
   /** Required when expense_type is "TA – Rail" */
@@ -402,6 +408,26 @@ export interface AddExpenseRowPayload {
   /** Required when expense_type is "Courier" or "Xerox". Format: YYYY-MM-DD */
   incidental_bill_month?: string;
   is_self_arranged_stay?: number;
+}
+
+export interface RowBillPayload {
+  claim_id: string;
+  row_id: string;
+  image?: ImagePayload;
+  images?: ImagePayload[];
+}
+
+export interface RemoveRowBillPayload {
+  claim_id: string;
+  row_id: string;
+  file_url: string;
+}
+
+export interface RowBillResponse {
+  row_id: string;
+  receipt_urls: string[];
+  sanctioned_amount: number;
+  total_sanctioned_amount: number;
 }
 
 export interface DeleteExpenseRowPayload {

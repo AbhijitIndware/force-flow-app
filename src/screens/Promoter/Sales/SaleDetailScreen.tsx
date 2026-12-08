@@ -11,6 +11,7 @@ import {useGetSalesOrderDetailsQuery} from '../../../features/base/promoter-base
 import LoadingScreen from '../../../components/ui/LoadingScreen';
 import {Fonts} from '../../../constants';
 import {Size} from '../../../utils/fontSize';
+import {formatINR} from '../../../utils/utils';
 
 type NavigationProp = NativeStackNavigationProp<
   PromoterAppStackParamList,
@@ -46,7 +47,7 @@ const PromoterSaleDetailScreen = ({navigation, route}: Props) => {
   return (
     <SafeAreaView style={[flexCol, {flex: 1, backgroundColor: Colors.lightBg}]}>
       <PageHeader
-        title="Sales Order Detail"
+        title="Order Details"
         navigation={() => navigation.goBack()}
       />
       {isFetching ? (
@@ -69,7 +70,7 @@ const PromoterSaleDetailScreen = ({navigation, route}: Props) => {
               <Row label="Transaction Date" value={orderDetails?.transaction_date} />
               <Row label="Delivery Date" value={orderDetails?.delivery_date} />
               <Row label="Status" value={orderDetails?.status} />
-              <Row label="Grand Total" value={`₹${orderDetails?.grand_total?.toLocaleString('en-IN')}`} />
+              <Row label="Grand Total" value={formatINR(orderDetails?.grand_total)} />
             </View>
           </View>
 
@@ -85,8 +86,8 @@ const PromoterSaleDetailScreen = ({navigation, route}: Props) => {
                   <Text style={styles.itemTitle}>{item.item_name}</Text>
                   <View style={styles.cardBody}>
                     <Row label="Quantity" value={item.qty} />
-                    <Row label="Rate" value={`₹${item.rate}`} />
-                    <Row label="Amount" value={`₹${item.amount}`} />
+                    <Row label="Rate" value={formatINR(item.rate)} />
+                    <Row label="Amount" value={formatINR(item.amount)} />
                   </View>
                 </View>
               )}
@@ -97,8 +98,8 @@ const PromoterSaleDetailScreen = ({navigation, route}: Props) => {
           <View style={styles.card}>
             <Text style={styles.title}>Totals</Text>
             <View style={styles.cardBody}>
-              <Row label="Total" value={`₹${totals?.total?.toLocaleString('en-IN')}`} />
-              <Row label="Grand Total" value={`₹${totals?.grand_total?.toLocaleString('en-IN')}`} />
+              <Row label="Total" value={formatINR(totals?.total)} />
+              <Row label="Grand Total" value={formatINR(totals?.grand_total)} />
             </View>
           </View>
         </ScrollView>

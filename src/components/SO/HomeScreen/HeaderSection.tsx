@@ -16,6 +16,13 @@ import { Size } from '../../../utils/fontSize';
 import { flexCol, flexRow, itemsCenter } from '../../../utils/styles';
 import { LateCheckInInfo, PjpAllowedAction, PjpWorkflowState, LiveWorkingHours } from '../../../types/baseType';
 import { Modal, Switch } from 'react-native';
+import { PjpReopenBlock } from './PjpReopenBlock';
+import {
+  HolidayWorkBlock,
+  getHolidayWorkStatusError,
+} from './HolidayWorkBlock';
+import { useGetHolidayWorkStatusQuery } from '../../../features/base/base-api';
+import { DirectAttendanceCard } from './DirectAttendanceCard';
 
 interface HeaderSectionProps {
   employee: any;
@@ -35,10 +42,16 @@ interface HeaderSectionProps {
   // ── new workflow props ──
   pjpState: PjpWorkflowState | undefined;
   pjpActions: PjpAllowedAction[];
+  /** get_pjp_next_action's day_off_hold (null when nothing is held) */
+  dayOffHold?: string | null;
   lateCheckInInfo: LateCheckInInfo | undefined;
   isFetchingNextAction?: boolean;
   liveWorkingHours?: LiveWorkingHours;
   isOvernightOutstationJourney?: boolean;
+  /** Overnight trip open from an earlier day: show End PJP on Home. */
+  canEndOpenTrip?: boolean;
+  isEndingPjp?: boolean;
+  onEndOpenTrip?: () => void;
 }
 
 const DateBox = () => {
@@ -69,10 +82,14 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
   navigation,
   pjpState,
   pjpActions,
+  dayOffHold,
   lateCheckInInfo,
   isFetchingNextAction,
   liveWorkingHours,
-  isOvernightOutstationJourney
+  isOvernightOutstationJourney,
+  canEndOpenTrip,
+  isEndingPjp,
+  onEndOpenTrip,
 }) => {
   const can = (action: PjpAllowedAction) => pjpActions.includes(action);
   // Refetch with a known state: keep the buttons (disabled) so the card
@@ -80,6 +97,23 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
   const isRefreshingNextAction = !!isFetchingNextAction && !!pjpState;
   const [showWorkingHoursModal, setShowWorkingHoursModal] = React.useState(false);
   const [isOvernight, setIsOvernight] = React.useState(false);
+
+  // Sunday / holiday. The buttons follow allowed_actions only: on a day off
+  // without approval the server leaves out CREATE_PJP / START_PJP, adds
+  // REQUEST_HOLIDAY_WORK and explains why in day_off_hold.
+  const holidayWorkQuery = useGetHolidayWorkStatusQuery();
+  const dayOffStatus = holidayWorkQuery.data?.message?.data;
+  const holidayWorkError = getHolidayWorkStatusError(holidayWorkQuery);
+  const isOnHold = !!dayOffHold;
+  // Only before the PJP has started
+  const showHolidayWorkBlock =
+    (can('REQUEST_HOLIDAY_WORK') ||
+      isOnHold ||
+      !!dayOffStatus?.is_day_off ||
+      !!holidayWorkError) &&
+    (pjpState === 'READY_TO_START' ||
+      pjpState === 'NO_PJP' ||
+      pjpState === 'NO_STORES');
 
   return (
     <View style={styles.headerSec}>
@@ -128,6 +162,9 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
             </View>
           )}
 
+          {/* ── Direct attendance (RSM), above the PJP buttons ── */}
+          <DirectAttendanceCard navigation={navigation} />
+
           {/* ── First load for next action (nothing to show yet) ── */}
           {isFetchingNextAction && !pjpState && (
             <View style={{ alignItems: 'center', marginTop: 16, gap: 8 }}>
@@ -145,6 +182,15 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
               WORKFLOW-DRIVEN BUTTONS — same design, driven by pjpState
           ═══════════════════════════════════════════════════════════════ */}
 
+              {/* ── Sunday / holiday: ask the manager before starting the PJP.
+                  First, as its own card, so it isn't lost among the PJP buttons ── */}
+              {showHolidayWorkBlock && (
+                <HolidayWorkBlock
+                  navigation={navigation}
+                  holdMessage={dayOffHold}
+                />
+              )}
+
               {/* ── WEEKLY_OFF ── nothing to show ── */}
               {pjpState === 'WEEKLY_OFF' && (
                 <Text
@@ -161,6 +207,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
               {/* ── NO_PJP ── Create PJP + Activity Check-in ── */}
               {pjpState === 'NO_PJP' && (
                 <>
+                  {!isOnHold && (
                   <Text
                     style={{
                       fontSize: 14,
@@ -172,11 +219,12 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                     You don't have a Daily PJP for this date.
                     {'\n'}Please add one to continue check-in.
                   </Text>
+                  )}
                   {can('CREATE_PJP') && (
                     <TouchableOpacity
                       style={styles.checkinButton}
                       onPress={() => navigation.navigate('AddPjpScreen')}>
-                      <Text style={styles.checkinButtonText}>Add Daily PJP</Text>
+                      <Text style={styles.checkinButtonText}>Create Daily PJP</Text>
                       <Ionicons
                         name="chevron-forward-circle-sharp"
                         size={24}
@@ -204,6 +252,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
               {/* ── NO_STORES ── PJP exists but no stores added ── */}
               {pjpState === 'NO_STORES' && (
                 <>
+                  {!isOnHold && (
                   <Text
                     style={{
                       fontSize: 14,
@@ -214,6 +263,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                     }}>
                     Your PJP has no stores yet. Please add stores to continue.
                   </Text>
+                  )}
                   {can('ADD_STORES') && (
                     <TouchableOpacity
                       style={styles.checkinButton}
@@ -290,7 +340,11 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                 </>
               )}
 
-              {can('MARK_WEEKLY_OFF') && pjpState !== 'WEEKLY_OFF' && (
+              {/* Day off waiting for approval (server's day_off_hold): the
+                  employee asks to work first, so no Mark Weekly Off */}
+              {can('MARK_WEEKLY_OFF') &&
+                pjpState !== 'WEEKLY_OFF' &&
+                !isOnHold && (
                 <TouchableOpacity
                   style={[styles.checkinButton, { marginTop: 8 }]}
                   onPress={() => navigation.navigate('WeeklyOffScreen')}>
@@ -346,6 +400,30 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                         size={24}
                         color={Colors.white}
                       />
+                    </TouchableOpacity>
+                  )}
+                  {/* Overnight trip still open from an earlier day */}
+                  {canEndOpenTrip && (
+                    <TouchableOpacity
+                      style={[
+                        styles.checkinButton,
+                        { marginTop: 8 },
+                        isEndingPjp && styles.checkinButtonDisabled,
+                      ]}
+                      disabled={isEndingPjp}
+                      onPress={onEndOpenTrip}>
+                      <Text style={styles.checkinButtonText}>
+                        {isEndingPjp ? 'Ending PJP...' : 'End PJP'}
+                      </Text>
+                      {isEndingPjp ? (
+                        <ActivityIndicator size="small" color={Colors.white} />
+                      ) : (
+                        <Ionicons
+                          name="stop-circle"
+                          size={24}
+                          color={Colors.white}
+                        />
+                      )}
                     </TouchableOpacity>
                   )}
                 </>
@@ -561,6 +639,9 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                   Your PJP for today is completed. Great work! ✅
                 </Text>
               )}
+
+              {/* ── Ended by mistake? ask the manager to reopen today's PJP ── */}
+              {pjpState === 'COMPLETED' && <PjpReopenBlock />}
             </View>
             {isRefreshingNextAction && (
               <View style={styles.actionsLoader}>

@@ -30,7 +30,7 @@ const DeliveryNoteDetailScreen = ({ navigation, route }: Props) => {
   return (
     <SafeAreaView style={[flexCol, { flex: 1, backgroundColor: Colors.lightBg }]}>
       <PageHeader
-        title="Delivery Note Detail"
+        title="Delivery Details"
         navigation={() => navigation.goBack()}
       />
       {isFetching ? (

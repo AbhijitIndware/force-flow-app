@@ -2,6 +2,7 @@ import {
   ActivityIndicator,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -9,16 +10,30 @@ import { Colors } from '../../../utils/colors';
 import React, { useState } from 'react';
 import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
-import { Funnel, Search } from 'lucide-react-native';
-import FilterModal from '../../../components/ui/filterModal';
-import { windowHeight } from '../../../utils/utils';
+import { Search, X } from 'lucide-react-native';
+import { windowHeight, formatINR} from '../../../utils/utils';
 import { EmployeeData } from '../../../types/baseType';
+import DateRangeBar from '../../../components/SO/Sales/DateRangeBar';
+import SalesSummaryCards from '../../../components/SO/Sales/SalesSummaryCards';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type Props = {
   navigation: any;
   data: EmployeeData[];
   isLoading: boolean;
+  /** Team tab dates, YYYY-MM-DD. The top cards use the same dates. */
+  /** Totals of the team call, for the dates chosen. */
+  summary?: { total_orders?: number; total_value?: number };
+  periodLabel: string;
+  fromDate: string;
+  toDate: string;
+  onChangeDates: (from: string, to: string) => void;
 };
+
+/** Any part of name, employee number, ID or designation, any case. */
+const matchesSearch = (item: EmployeeData, q: string) =>
+  [item?.employee_name, item?.employee_number, item?.employee_id, item?.designation]
+    .some(v => String(v ?? '').toLowerCase().includes(q));
 
 // ── Initials helper ──────────────────────────────────────────────────────────
 const getInitials = (name?: string) => {
@@ -94,7 +109,7 @@ const SaleCard = ({ item, index }: { item: EmployeeData; index: number }) => {
         <View style={styles.stat}>
           <Text style={styles.statLabel}>Amount</Text>
           <Text style={[styles.statValue, styles.greenText]}>
-            ₹{item?.total_value ?? 0}
+            {formatINR(item?.total_value ?? 0)}
           </Text>
         </View>
       </View>
@@ -103,32 +118,75 @@ const SaleCard = ({ item, index }: { item: EmployeeData; index: number }) => {
 };
 
 // ── Main screen ───────────────────────────────────────────────────────────────
-const RecentTeamSaleScreen = ({ navigation, data, isLoading }: Props) => {
-  const [isModalVisible, setModalVisible] = useState(false);
+const RecentTeamSaleScreen = ({
+  data,
+  isLoading,
+  summary,
+  periodLabel,
+  fromDate,
+  toDate,
+  onChangeDates,
+}: Props) => {
+  // Searches the list already loaded; no API call. The tab content unmounts
+  // when the tab changes, so the search is cleared then.
+  const [isSearchVisible, setSearchVisible] = useState(false);
+  const [search, setSearch] = useState('');
+
+  const q = search.trim().toLowerCase();
+  const rows = q ? data.filter(item => matchesSearch(item, q)) : data;
+
+  const closeSearch = () => {
+    setSearch('');
+    setSearchVisible(false);
+  };
 
   return (
     <View style={styles.root}>
-      {/* ── Header bar ── */}
+      <DateRangeBar from={fromDate} to={toDate} onChange={onChangeDates} />
+      <SalesSummaryCards
+        orders={summary?.total_orders}
+        value={summary?.total_value}
+        isLoading={isLoading}
+        caption={`Your team's approved orders · ${periodLabel}`}
+      />
+
+      {/* ── Header bar: title + search ── */}
       <View style={styles.headerBar}>
-        <Text style={styles.headerTitle}></Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.iconBtn}>
-            <Search size={16} color={Colors.darkButton} strokeWidth={1.8} />
-          </TouchableOpacity>
-          <FilterModal
-            visible={isModalVisible}
-            onClose={() => setModalVisible(false)}
-            onApply={() => setModalVisible(false)}>
-            <Text onPress={() => { }} style={{ paddingVertical: 10 }}>
-              All
-            </Text>
-          </FilterModal>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() => setModalVisible(true)}>
-            <Funnel size={16} color={Colors.darkButton} strokeWidth={1.8} />
-          </TouchableOpacity>
-        </View>
+        {isSearchVisible ? (
+          <View style={styles.searchContainer}>
+            <View style={styles.searchIconWrapper}>
+              <Search size={18} color="#64748B" strokeWidth={2} />
+            </View>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search by name, employee no., designation..."
+              placeholderTextColor="#94A3B8"
+              value={search}
+              onChangeText={setSearch}
+              returnKeyType="search"
+              autoFocus
+            />
+            {search.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setSearch('')}
+                style={styles.clearIconWrapper}>
+                <X size={16} color="#94A3B8" />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={closeSearch} style={styles.closeSearchBtn}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <>
+            <Text style={styles.headerTitle}>Team members</Text>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={() => setSearchVisible(true)}>
+              <Search size={16} color={Colors.darkButton} strokeWidth={1.8} />
+            </TouchableOpacity>
+          </>
+        )}
       </View>
 
       {/* ── Content ── */}
@@ -137,12 +195,12 @@ const RecentTeamSaleScreen = ({ navigation, data, isLoading }: Props) => {
           <ActivityIndicator size="large" color={Colors.orange} />
         </View>
       ) : data.length === 0 ? (
-        <View style={styles.centered}>
-          <Text style={styles.emptyText}>No recent team sales found</Text>
-        </View>
+        <EmptyState message="Your team has no approved orders in this period" />
+      ) : rows.length === 0 ? (
+        <EmptyState message="No team member found" />
       ) : (
         <View style={{ paddingBottom: 30, paddingTop: 4 }}>
-          {data.map((item, index) => (
+          {rows.map((item, index) => (
             <SaleCard
               key={`${item.employee_id}-${index}-${item?.designation}`}
               item={item}
@@ -171,20 +229,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 0,
+    minHeight: 42,
+    paddingVertical: 4,
     borderBottomWidth: 0.5,
     borderBottomColor: '#E2E4E9',
     marginBottom: 8,
+  },
+  // Search: same look as the Distributor tab.
+  searchContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    height: 36,
+  },
+  searchIconWrapper: { marginRight: 8 },
+  searchInput: {
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: Size.xs,
+    color: Colors.darkButton,
+    padding: 0,
+  },
+  clearIconWrapper: { padding: 4 },
+  closeSearchBtn: { marginLeft: 10, paddingVertical: 4 },
+  cancelText: {
+    fontFamily: Fonts.medium,
+    fontSize: Size.xs,
+    color: '#64748B',
   },
   headerTitle: {
     fontFamily: Fonts.semiBold,
     fontSize: Size.xsmd,
     color: Colors.darkButton,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
   },
   iconBtn: {
     width: 34,
@@ -292,5 +371,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: Size.sm,
     color: '#9CA3AF',
+    textAlign: 'center',
+    paddingHorizontal: 20,
   },
 });

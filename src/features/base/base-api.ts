@@ -52,8 +52,6 @@ import {
   AsmDashboardResponse,
   AsmAttendanceResponse,
   RGetEmployeeTargets,
-  ISetEmployeeTargets,
-  RSetEmployeeTargets,
   IDdnStatsParams,
   RGetDdnStats,
   RGetSoStats,
@@ -87,8 +85,6 @@ import {
   RGetTeamEmployees,
   RGetEmployeeTargetsWithEmp,
   IGetEmployeeTargetsWithEmpParams,
-  RSetEmployeeTargetsWithEmp,
-  ISetEmployeeTargetsWithEmp,
   RGetTargetAchievementSummary,
   IGetTargetAchievementSummaryParams,
   pjpWorkflowDataType,
@@ -105,9 +101,67 @@ import {
   RAddActivityLocationImage,
   PjpListParams,
   RPjpList,
+  RGetMyPjpReopenStatus,
+  RRequestPjpReopen,
+  RGetPjpReopenRequests,
+  IDecidePjpReopen,
+  RDecidePjpReopen,
+  RGetHolidayWorkStatus,
+  RGetMyDaysOff,
+  RGetHolidayWorkRequests,
+  RRequestHolidayWork,
+  RHolidayWorkAction,
+  IRequestHolidayWork,
+  IDecideHolidayWork,
+  MyMonthResponse,
 } from '../../types/baseType';
+import {
+  RGetLeaveBalances,
+  IApplyLeave,
+  RLeaveAction,
+  RGetMyLeaves,
+  RGetPendingLeaveApprovals,
+} from '../../types/leaveType';
+import {
+  IDirectCheckIn,
+  IDirectCheckOut,
+  RDirectAttendanceAction,
+  RGetDirectAttendanceStatus,
+} from '../../types/directAttendanceType';
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { PaginationInfo } from '../../types/Navigation';
+
+// Reopen a PJP ended by mistake (manager approval).
+// Lives in the salesforce_automation app on the server, not salesforce_management.
+const PJP_REOPEN_API =
+  '/method/salesforce_automation.mobile_app_apis.pjp_apis.pjp_reopen_api';
+// Sunday / holiday work needs the manager's approval before Start PJP.
+const HOLIDAY_WORK_API =
+  '/method/salesforce_automation.mobile_app_apis.pjp_apis.holiday_work_api';
+
+// Leave: Casual / Privilege / Without Pay, manager (app) then HR (website).
+const LEAVE_API =
+  '/method/salesforce_management.mobile_app_apis.leave_apis.leave_api';
+
+// Direct attendance (RSM): check-in / check-out with location, selfie, remarks.
+// Lives in the salesforce_automation app on the server.
+const DIRECT_ATTENDANCE_API =
+  '/method/salesforce_automation.mobile_app_apis.attendence.direct_attendance';
+
+// ASM dashboard detail calls: one date as `date`, two dates as from/to.
+// store_type only when chosen.
+type AsmPeriodParams = {
+  date?: string;
+  from_date?: string;
+  to_date?: string;
+  store_type?: string;
+};
+const asmPeriodParams = ({ date, from_date, to_date, store_type }: AsmPeriodParams) => ({
+  ...(from_date && to_date && from_date !== to_date
+    ? { from_date, to_date }
+    : { date: date ?? from_date }),
+  ...(store_type ? { store_type } : {}),
+});
 
 // Base api calling ---
 export const baseApi = createApi({
@@ -126,7 +180,12 @@ export const baseApi = createApi({
     'VC',
     'Stock',
     'Activity',
-    'LateCheckin'
+    'LateCheckin',
+    'PjpReopen',
+    'HolidayWork',
+    'Leave',
+    'DirectAttendance',
+    'Attendance',
   ],
   endpoints: builder => ({
     // PJP Workflow State Machine
@@ -399,14 +458,23 @@ export const baseApi = createApi({
       providesTags: ['PJP'],
       keepUnusedDataFor: 0,
     }),
-    getDailyPjpById: builder.query<RPjpDailyById, string>({
-      query: id => ({
-        url: `/method/salesforce_management.mobile_app_apis.pjp_apis.get_pjp_store.get_pjp_store_by_id`,
-        method: 'GET',
-        params: {
-          pjp_doc_name: id,
-        },
-      }),
+    getDailyPjpById: builder.query<
+      RPjpDailyById,
+      string | {id: string; current_location?: string}
+    >({
+      query: arg => {
+        const {id, current_location} =
+          typeof arg === 'string' ? {id: arg, current_location: undefined} : arg;
+        return {
+          url: `/method/salesforce_management.mobile_app_apis.pjp_apis.get_pjp_store.get_pjp_store_by_id`,
+          method: 'GET',
+          params: {
+            pjp_doc_name: id,
+            // Stores come nearest first, with distance_m / distance_km.
+            ...(current_location ? {current_location} : {}),
+          },
+        };
+      },
       providesTags: ['PJP'],
     }),
     getLastPjpStores: builder.query<RLastPjpStores, { employee?: string }>({
@@ -433,11 +501,17 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ['PJP'],
     }),
-    getPjpDailyStoresForEdit: builder.query<RPjpDailyStoresForEdit, { document_name: string }>({
-      query: ({ document_name }) => ({
+    getPjpDailyStoresForEdit: builder.query<
+      RPjpDailyStoresForEdit,
+      { document_name: string; current_location?: string }
+    >({
+      query: ({ document_name, current_location }) => ({
         url: '/method/salesforce_management.mobile_app_apis.pjp_apis.pjp.get_pjp_daily_stores_for_edit',
         method: 'GET',
-        params: { document_name },
+        params: {
+          document_name,
+          ...(current_location ? { current_location } : {}),
+        },
       }),
       providesTags: ['PJP'],
     }),
@@ -450,7 +524,9 @@ export const baseApi = createApi({
       invalidatesTags: ['PJP'],
     }),
 
-    //Partner
+    //Partner. From the app only a Sub Stockist can be created or updated;
+    // Stockiest and Super Stockiest are view-only (the office adds them).
+    // Reply: distributor_name is the new ID (the System Code, SUB-00024).
     addDistributor: builder.mutation<any, IAddDistributorPayload>({
       query: body => ({
         url: '/method/salesforce_management.mobile_app_apis.dms_apis.distributor.create_distributor',
@@ -459,14 +535,14 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ['Distributor'],
     }),
-    // The server also renames the distributor on its stores, hence 'Store'.
+    // The ID never changes on edit.
     updateDistributor: builder.mutation<any, IUpdateDistributorPayload>({
       query: body => ({
         url: '/method/salesforce_management.mobile_app_apis.dms_apis.distributor.modify_distributor',
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['Distributor', 'Store'],
+      invalidatesTags: ['Distributor'],
     }),
     getDistributorDetails: builder.query<RDistributorDetails, string>({
       query: distributor_id => ({
@@ -520,6 +596,8 @@ export const baseApi = createApi({
         search?: string;
         include_subordinates: string;
         include_direct_subordinates: string;
+        // "lat,lon": stores come nearest first, with distance_m / distance_km.
+        current_location?: string;
       }
     >({
       query: ({
@@ -528,6 +606,7 @@ export const baseApi = createApi({
         search,
         include_direct_subordinates,
         include_subordinates,
+        current_location,
       }) => ({
         url: `/method/salesforce_management.mobile_app_apis.master_data.master_data_pa.get_store_by_owner`,
         method: 'GET',
@@ -537,6 +616,7 @@ export const baseApi = createApi({
           search,
           include_direct_subordinates,
           include_subordinates,
+          ...(current_location ? {current_location} : {}),
         },
       }),
       providesTags: ['Store'],
@@ -617,6 +697,7 @@ export const baseApi = createApi({
           page_size: page_size,
         },
       }),
+      providesTags: ['Attendance'],
     }),
     getAttendanceV2: builder.query<
       IAttendanceSummaryResponse,
@@ -641,6 +722,7 @@ export const baseApi = createApi({
           offset,
         },
       }),
+      providesTags: ['Attendance'],
     }),
 
     //Copy Pjp
@@ -664,12 +746,18 @@ export const baseApi = createApi({
     }),
 
     //Sales
-    getSalesRepots: builder.query<RSalesReport, { view_type: string }>({
-      query: ({ view_type }) => ({
+    // from_date / to_date (YYYY-MM-DD) are sent for the Team tab only; without
+    // them the server uses the 1st of this month to today.
+    getSalesRepots: builder.query<
+      RSalesReport,
+      { view_type: string; from_date?: string; to_date?: string }
+    >({
+      query: ({ view_type, from_date, to_date }) => ({
         url: `/method/salesforce_management.mobile_app_apis.report_apis.report_apis.get_daily_secondary_report`,
         method: 'GET',
         params: {
           view_type: view_type,
+          ...(from_date && to_date ? { from_date, to_date } : {}),
         },
       }),
     }),
@@ -757,7 +845,6 @@ export const baseApi = createApi({
       AsmDashboardParams & {
         store_type?: string;
         zone?: string;
-        view_type?: string;
       }
     >({
       query: ({
@@ -765,7 +852,6 @@ export const baseApi = createApi({
         employee,
         store_type,
         zone,
-        view_type,
         from_date,
         to_date,
       }) => ({
@@ -778,7 +864,6 @@ export const baseApi = createApi({
           ...(to_date ? { to_date } : {}),
           ...(store_type ? { store_type } : {}),
           ...(zone ? { zone } : {}),
-          ...(view_type ? { view_type } : {}),
         },
       }),
     }),
@@ -951,6 +1036,8 @@ export const baseApi = createApi({
           date: string;
           data: {
             order_id: string;
+            /** YYYY-MM-DD; shown next to the time when the dates differ. */
+            date?: string;
             time: string;
             salesperson: string;
             store: string;
@@ -965,22 +1052,12 @@ export const baseApi = createApi({
           }[];
         };
       },
-      {
-        employee: string;
-        date?: string;
-        from_date?: string;
-        to_date?: string;
-      }
+      { employee: string } & AsmPeriodParams
     >({
-      query: ({ date, employee, from_date, to_date }) => ({
+      query: ({ employee, ...period }) => ({
         url: `/method/salesforce_management.api.asm_dashboard.api_get_order_status`,
         method: 'GET',
-        params: {
-          employee,
-          ...(from_date && to_date && from_date !== to_date
-            ? { from_date, to_date }
-            : { date: date ?? from_date }),
-        },
+        params: { employee, ...asmPeriodParams(period) },
       }),
     }),
 
@@ -1046,6 +1123,22 @@ export const baseApi = createApi({
         method: 'GET',
         params,
       }),
+      providesTags: ['Attendance'],
+    }),
+
+    // "My month" on Home for someone without a team: their own visits,
+    // orders and attendance for a month or dates. Lives in
+    // salesforce_automation only (not salesforce_management).
+    getMyMonth: builder.query<
+      { message: MyMonthResponse },
+      { month?: number; year?: number; from_date?: string; to_date?: string }
+    >({
+      query: params => ({
+        url: `/method/salesforce_automation.api.asm_dashboard.api_get_my_month`,
+        method: 'GET',
+        params,
+      }),
+      providesTags: ['Attendance'],
     }),
 
     // API 10 — Daily PJP Tab
@@ -1103,6 +1196,7 @@ export const baseApi = createApi({
           summary: {
             total_planned: number;
             total_visited: number;
+            total_unplanned?: number;
             achievement_rate: number;
           };
           records: {
@@ -1232,10 +1326,20 @@ export const baseApi = createApi({
             check_in_time: string | null;
             check_out_time: string | null;
           };
-          summary: { total_store: number; visited: number; pending: number };
+          is_range?: boolean | 0 | 1;
+          from_date?: string;
+          to_date?: string;
+          /** total_store counts planned stores only. */
+          summary: {
+            total_store: number;
+            visited: number;
+            pending: number;
+            unplanned?: number;
+          };
           orders_summary: {
             orders: number;
             draft: number;
+            draft_value?: number;
             order_value: number;
             total_items: number;
             delivered: number;
@@ -1252,15 +1356,20 @@ export const baseApi = createApi({
             check_out_time: string | null;
             spent_time: string | null;
             pjp_store_time: string | null;
+            // Two dates: these instead of the check-in time.
+            planned_days?: number;
+            visited_days?: number;
+            last_visit?: string | null;
+            is_unplanned?: 0 | 1 | boolean;
           }[];
         };
       },
-      { employee: string; date: string }
+      { employee: string } & AsmPeriodParams
     >({
-      query: ({ employee, date }) => ({
+      query: ({ employee, ...period }) => ({
         url: `/method/salesforce_management.api.asm_dashboard.api_get_team_detail`,
         method: 'GET',
-        params: { employee, date },
+        params: { employee, ...asmPeriodParams(period) },
       }),
     }),
 
@@ -1270,6 +1379,9 @@ export const baseApi = createApi({
         message: {
           success: boolean;
           date: string;
+          is_range?: boolean | 0 | 1;
+          from_date?: string;
+          to_date?: string;
           store: {
             store_id: string;
             store_name: string;
@@ -1282,6 +1394,7 @@ export const baseApi = createApi({
             status: string;
           };
           visit_info: {
+            date?: string;
             employee: string;
             employee_name: string;
             check_in_time: string | null;
@@ -1291,6 +1404,7 @@ export const baseApi = createApi({
           }[];
           orders: {
             order_id: string;
+            date?: string;
             time: string;
             grand_total: number;
             total_qty: number;
@@ -1302,12 +1416,12 @@ export const baseApi = createApi({
           }[];
         };
       },
-      { store_id: string; date: string; employee?: string }
+      { store_id: string; employee?: string } & Omit<AsmPeriodParams, 'store_type'>
     >({
-      query: ({ store_id, date, employee }) => ({
+      query: ({ store_id, employee, ...period }) => ({
         url: `/method/salesforce_management.api.asm_dashboard.api_get_store_detail`,
         method: 'GET',
-        params: { store_id, date, employee },
+        params: { store_id, employee, ...asmPeriodParams(period) },
       }),
     }),
 
@@ -1317,6 +1431,9 @@ export const baseApi = createApi({
         message: {
           success: boolean;
           date: string;
+          is_range?: boolean | 0 | 1;
+          from_date?: string;
+          to_date?: string;
           employee: {
             employee_id: string;
             employee_name: string;
@@ -1334,6 +1451,7 @@ export const baseApi = createApi({
           orders_summary: {
             orders: number;
             draft: number;
+            draft_value?: number;
             order_value: number;
             total_items: number;
             delivered: number;
@@ -1342,6 +1460,7 @@ export const baseApi = createApi({
           stores_created: { created: number; successful: number };
           orders: {
             order_id: string;
+            date?: string;
             time: string;
             store: string;
             grand_total: number;
@@ -1351,6 +1470,7 @@ export const baseApi = createApi({
             docstatus: number;
           }[];
           visits: {
+            date?: string;
             store_id: string;
             store_name: string;
             store_type: string;
@@ -1361,12 +1481,12 @@ export const baseApi = createApi({
           }[];
         };
       },
-      { employee: string; date: string }
+      { employee: string } & AsmPeriodParams
     >({
-      query: ({ employee, date }) => ({
+      query: ({ employee, ...period }) => ({
         url: `/method/salesforce_management.api.asm_dashboard.api_get_user_detail`,
         method: 'GET',
-        params: { employee, date },
+        params: { employee, ...asmPeriodParams(period) },
       }),
     }),
 
@@ -1423,17 +1543,9 @@ export const baseApi = createApi({
       }),
     }),
 
-    // API 2 — Save / update targets for a specific month/year (upsert)
-    setEmployeeTargets: builder.mutation<
-      RSetEmployeeTargets,
-      ISetEmployeeTargets
-    >({
-      query: body => ({
-        url: `/method/salesforce_management.api.asm_dashboard.set_employee_targets`,
-        method: 'POST',
-        body,
-      }),
-    }),
+    // Targets are set only from the beat plan Excel on the desk
+    // (Daily PJP -> Monthly Beat Plan, SO Targets sheet). The server rejects
+    // set_employee_targets / set_global_targets, so the app has no write call.
 
     // API 3 — Fetch SO stats for a date range
     // Use data.message.value for total SO achievement (₹)
@@ -1671,19 +1783,6 @@ export const baseApi = createApi({
       providesTags: ['SO', 'Stock', 'Activity'],
     }),
 
-    // Upsert targets for a specific employee or entire team ("ALL")
-    setEmployeeTargetsForEmp: builder.mutation<
-      RSetEmployeeTargetsWithEmp,
-      ISetEmployeeTargetsWithEmp
-    >({
-      query: body => ({
-        url: '/method/salesforce_management.api.asm_dashboard.set_employee_targets',
-        method: 'POST',
-        body,
-      }),
-      invalidatesTags: ['SO', 'Stock', 'Activity'],
-    }),
-
     // Target achievement summary (aggregated SO + DDN vs targets)
     getTargetAchievementSummary: builder.query<
       RGetTargetAchievementSummary,
@@ -1737,11 +1836,227 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ['LateCheckin'],
     }),
+
+    // ── PJP reopen (manager approval), only for today's PJP ──────────────────
+    // Employee: status of today's reopen request (can_request / data.status).
+    getMyPjpReopenStatus: builder.query<RGetMyPjpReopenStatus, void>({
+      query: () => ({
+        url: `${PJP_REOPEN_API}.get_my_pjp_reopen_status`,
+        method: 'GET',
+      }),
+      providesTags: ['PjpReopen'],
+    }),
+
+    // Employee: ask the manager to reopen today's ended PJP.
+    requestPjpReopen: builder.mutation<RRequestPjpReopen, { reason: string }>({
+      query: body => ({
+        url: `${PJP_REOPEN_API}.request_pjp_reopen`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['PjpReopen'],
+    }),
+
+    // Manager (ASM / RSM): reopen requests from the last `days` days.
+    getPjpReopenRequests: builder.query<RGetPjpReopenRequests, { days?: number } | void>({
+      query: args => ({
+        url: `${PJP_REOPEN_API}.get_pjp_reopen_requests`,
+        method: 'GET',
+        params: { days: (args && args.days) ?? 7 },
+      }),
+      providesTags: ['PjpReopen'],
+    }),
+
+    // Manager: approve or reject. A remark is required to reject.
+    decidePjpReopen: builder.mutation<RDecidePjpReopen, IDecidePjpReopen>({
+      query: body => ({
+        url: `${PJP_REOPEN_API}.decide_pjp_reopen`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['PjpReopen', 'PJP'],
+    }),
+
+    // ── Sunday / holiday work (manager approval before Start PJP) ───────────
+    // Employee: status of one day (default today).
+    getHolidayWorkStatus: builder.query<
+      RGetHolidayWorkStatus,
+      { date?: string } | void
+    >({
+      query: args => ({
+        url: `${HOLIDAY_WORK_API}.get_holiday_work_status`,
+        method: 'GET',
+        params: args && args.date ? { date: args.date } : undefined,
+      }),
+      providesTags: ['HolidayWork'],
+    }),
+
+    // Employee: one status per Sunday / holiday from today (max 45 days).
+    getMyDaysOff: builder.query<RGetMyDaysOff, { days?: number } | void>({
+      query: args => ({
+        url: `${HOLIDAY_WORK_API}.get_my_days_off`,
+        method: 'GET',
+        params: { days: (args && args.days) ?? 45 },
+      }),
+      providesTags: ['HolidayWork'],
+    }),
+
+    // Employee: ask to work on a day off (today or up to 45 days ahead).
+    requestHolidayWork: builder.mutation<RRequestHolidayWork, IRequestHolidayWork>({
+      query: body => ({
+        url: `${HOLIDAY_WORK_API}.request_holiday_work`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['HolidayWork', 'PJP'],
+    }),
+
+    // Employee: withdraw own Pending request.
+    cancelHolidayWork: builder.mutation<RHolidayWorkAction, { request_id: string }>({
+      query: body => ({
+        url: `${HOLIDAY_WORK_API}.cancel_holiday_work`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['HolidayWork', 'PJP'],
+    }),
+
+    // Employee: own requests, newest first.
+    getMyHolidayWorkRequests: builder.query<
+      RGetHolidayWorkRequests,
+      { days?: number } | void
+    >({
+      query: args => ({
+        url: `${HOLIDAY_WORK_API}.get_my_holiday_work_requests`,
+        method: 'GET',
+        params: { days: (args && args.days) ?? 60 },
+      }),
+      providesTags: ['HolidayWork'],
+    }),
+
+    // Manager: team's requests. Empty status = all.
+    getHolidayWorkRequests: builder.query<
+      RGetHolidayWorkRequests,
+      { status?: string; days?: number } | void
+    >({
+      query: args => ({
+        url: `${HOLIDAY_WORK_API}.get_holiday_work_requests`,
+        method: 'GET',
+        params: {
+          status: (args && args.status) ?? '',
+          days: (args && args.days) ?? 30,
+        },
+      }),
+      providesTags: ['HolidayWork'],
+    }),
+
+    // Manager: approve or reject. A remark is required to reject.
+    decideHolidayWork: builder.mutation<RHolidayWorkAction, IDecideHolidayWork>({
+      query: body => ({
+        url: `${HOLIDAY_WORK_API}.decide_holiday_work`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['HolidayWork'],
+    }),
+
+    // ── Leave (manager in the app, then HR on the website) ──────────────────────────────────────
+    // data.balances: one row each for Casual / Privilege Leave.
+    // data.leave_types: the three types for the Apply screen.
+    getLeaveBalances: builder.query<RGetLeaveBalances, void>({
+      query: () => ({ url: `${LEAVE_API}.get_leave_balances`, method: 'GET' }),
+      providesTags: ['Leave'],
+    }),
+
+    // On error, show `message` exactly: it says what to do.
+    applyLeave: builder.mutation<RLeaveAction, IApplyLeave>({
+      query: body => ({
+        url: `${LEAVE_API}.apply_leave`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Leave'],
+    }),
+
+    getMyLeaves: builder.query<RGetMyLeaves, void>({
+      query: () => ({ url: `${LEAVE_API}.get_my_leaves`, method: 'GET' }),
+      providesTags: ['Leave'],
+    }),
+
+    // Withdraw a leave still waiting (status "Open").
+    cancelLeave: builder.mutation<RLeaveAction, { leave_application_id: string }>({
+      query: body => ({
+        url: `${LEAVE_API}.cancel_leave`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Leave'],
+    }),
+
+    // Managers: team leave at the manager step. HR users also get every leave
+    // at the HR step; the app drops those (managerStepRows): HR is website-only.
+    getPendingLeaveApprovals: builder.query<RGetPendingLeaveApprovals, void>({
+      query: () => ({
+        url: `${LEAVE_API}.get_pending_leave_approvals`,
+        method: 'GET',
+      }),
+      providesTags: ['Leave'],
+    }),
+
+    approveLeave: builder.mutation<RLeaveAction, { leave_application_id: string }>({
+      query: body => ({
+        url: `${LEAVE_API}.approve_leave`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Leave'],
+    }),
+
+    // A reason is required to reject.
+    rejectLeave: builder.mutation<
+      RLeaveAction,
+      { leave_application_id: string; reason: string }
+    >({
+      query: body => ({
+        url: `${LEAVE_API}.reject_leave`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Leave'],
+    }),
+
+    // ── Direct attendance (RSM) ─────────────────────────────────────────────
+    // allowed: show the Attendance card at all. Then can_check_in /
+    // can_check_out / already_marked say what to show.
+    getDirectAttendanceStatus: builder.query<RGetDirectAttendanceStatus, void>({
+      query: () => ({
+        url: `${DIRECT_ATTENDANCE_API}.get_status`,
+        method: 'GET',
+      }),
+      providesTags: ['DirectAttendance'],
+    }),
+
+    // Answers success: false with HTTP 200 on refusal; a double tap within
+    // 2 minutes is answered success with data.duplicate.
+    directCheckIn: builder.mutation<RDirectAttendanceAction, IDirectCheckIn>({
+      query: body => ({
+        url: `${DIRECT_ATTENDANCE_API}.check_in`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['DirectAttendance', 'PJP', 'Attendance'],
+    }),
+
+    directCheckOut: builder.mutation<RDirectAttendanceAction, IDirectCheckOut>({
+      query: body => ({
+        url: `${DIRECT_ATTENDANCE_API}.check_out`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['DirectAttendance', 'PJP', 'Attendance'],
+    }),
   }),
 });
-
-// Shared by the edit form and the list, so the list can tell when an edit saved.
-export const UPDATE_DISTRIBUTOR_CACHE_KEY = 'update-distributor';
 
 export const {
   // PJP Workflow
@@ -1809,6 +2124,7 @@ export const {
   useGetAsmOrderStatusQuery,
   useGetAsmTeamPerformanceQuery,
   useGetAsmAttendanceTabQuery,
+  useGetMyMonthQuery,
   useGetAsmDailyPjpTabQuery,
   useGetAsmPjpTargetVsAchievementQuery,
   useGetAsmTargetVsAchievementQuery,
@@ -1844,7 +2160,6 @@ export const {
 
   // TARGETVSACHIEVMENT
   useGetEmployeeTargetsQuery,
-  useSetEmployeeTargetsMutation,
   useGetSoStatsQuery,
   useGetDdnStatsQuery,
 
@@ -1876,7 +2191,6 @@ export const {
   useGetTeamEmployeesQuery,
   useGetEmployeeTargetsForEmpQuery,
   useLazyGetEmployeeTargetsForEmpQuery,
-  useSetEmployeeTargetsForEmpMutation,
   useGetTargetAchievementSummaryQuery,
   useLazyGetTargetAchievementSummaryQuery,
 
@@ -1884,6 +2198,30 @@ export const {
   useRequestLateCheckinMutation,
   useGetPendingLateApprovalsQuery,
   useApproveRejectLateCheckinMutation,
+  // PJP reopen
+  useGetMyPjpReopenStatusQuery,
+  useRequestPjpReopenMutation,
+  useGetPjpReopenRequestsQuery,
+  useDecidePjpReopenMutation,
+  // Sunday / holiday work
+  useGetHolidayWorkStatusQuery,
+  useGetMyDaysOffQuery,
+  useRequestHolidayWorkMutation,
+  useCancelHolidayWorkMutation,
+  useGetMyHolidayWorkRequestsQuery,
+  useGetHolidayWorkRequestsQuery,
+  useDecideHolidayWorkMutation,
+  // Leave
+  useGetLeaveBalancesQuery,
+  useApplyLeaveMutation,
+  useGetMyLeavesQuery,
+  useCancelLeaveMutation,
+  useGetPendingLeaveApprovalsQuery,
+  useApproveLeaveMutation,
+  useRejectLeaveMutation,
+  useGetDirectAttendanceStatusQuery,
+  useDirectCheckInMutation,
+  useDirectCheckOutMutation,
 
 } = baseApi;
 

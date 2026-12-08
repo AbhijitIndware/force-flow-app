@@ -207,16 +207,20 @@ const ExpenseRowCard = ({
   const isEqual = item.sanctioned_amount === item.amount;
   const note = parseExpenseNote(item.description);
 
-  const handleReceiptPress = () => {
-    if (item.receipt_url) {
-      // Check if it's a PDF or image
-      const isPdf = item.receipt_url.toLowerCase().includes('.pdf');
-      const fullUrl = normalizeMediaUrl(item.receipt_url);
-      if (onPreview) {
-        onPreview(fullUrl, isPdf ? 'pdf' : 'image');
-      } else {
-        Linking.openURL(fullUrl);
-      }
+  const receipts = item.receipt_urls?.length
+    ? item.receipt_urls
+    : item.receipt_url
+    ? [item.receipt_url]
+    : [];
+
+  const handleReceiptPress = (receiptUrl: string) => {
+    // Check if it's a PDF or image
+    const isPdf = receiptUrl.toLowerCase().includes('.pdf');
+    const fullUrl = normalizeMediaUrl(receiptUrl);
+    if (onPreview) {
+      onPreview(fullUrl, isPdf ? 'pdf' : 'image');
+    } else {
+      Linking.openURL(fullUrl);
     }
   };
 
@@ -275,13 +279,20 @@ const ExpenseRowCard = ({
             Note: {item.approver_note}
           </Text>
         ) : null}
-        {item.receipt_url ? (
-          <TouchableOpacity
-            onPress={handleReceiptPress}
-            style={styles.receiptBtn}>
-            <Ionicons name="attach-outline" size={11} color="#2563eb" />
-            <Text style={styles.receiptText}>View Receipt</Text>
-          </TouchableOpacity>
+        {receipts.length ? (
+          <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 4}}>
+            {receipts.map((url, i) => (
+              <TouchableOpacity
+                key={`${url}-${i}`}
+                onPress={() => handleReceiptPress(url)}
+                style={styles.receiptBtn}>
+                <Ionicons name="attach-outline" size={11} color="#2563eb" />
+                <Text style={styles.receiptText}>
+                  {receipts.length > 1 ? `Receipt ${i + 1}` : 'View Receipt'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         ) : null}
       </View>
 
@@ -778,32 +789,28 @@ const ExpenseApprovalDetailComponent = ({
           <InfoRow label="From" value={claim.from_city || 'N/A'} />
           <InfoRow label="To" value={claim.to_city || 'N/A'} />
           <InfoRow
-            label="KM Travelled on PJP"
-            value={formatKm(claim.distance_km)}
+            label="Total KM (Home To Home)"
+            value={formatKm(claim.journey_km ?? claim.distance_km)}
+            bold
           />
+          {/* Approver only: the three legs that make up the total. */}
+          {claim.pjp_km != null ? (
+            <View style={styles.kmBreakdown}>
+              <Text style={styles.kmBreakdownText}>
+                Home to PJP Start: {formatKm(claim.home_to_start_km)}
+              </Text>
+              <Text style={styles.kmBreakdownText}>
+                PJP km (Start to End): {formatKm(claim.pjp_km)}
+              </Text>
+              <Text style={styles.kmBreakdownText}>
+                PJP End to Home: {formatKm(claim.end_to_home_km)}
+              </Text>
+            </View>
+          ) : null}
           {claim.hq_distance_km != null ? (
             <InfoRow
               label="KM Gone From HQ"
               value={formatKm(claim.hq_distance_km)}
-            />
-          ) : null}
-          {Number(claim.home_to_start_km) > 0 ? (
-            <InfoRow
-              label="KM Home to PJP Start"
-              value={formatKm(claim.home_to_start_km)}
-            />
-          ) : null}
-          {Number(claim.end_to_home_km) > 0 ? (
-            <InfoRow
-              label="KM PJP End to Home"
-              value={formatKm(claim.end_to_home_km)}
-            />
-          ) : null}
-          {claim.journey_km != null ? (
-            <InfoRow
-              label="KM Paid On"
-              value={formatKm(claim.journey_km)}
-              bold
             />
           ) : null}
           {claim.distance_check?.lines?.length ? (
@@ -1818,6 +1825,15 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     marginTop: 2,
   },
+  kmBreakdown: {
+    paddingBottom: 6,
+    gap: 2,
+  },
+  kmBreakdownText: {
+    fontFamily: Fonts.regular,
+    fontSize: 11,
+    color: '#9CA3AF',
+  },
   checkList: {
     paddingTop: 8,
     gap: 6,
@@ -2231,12 +2247,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  // The image must fit inside this box: a taller image used to run 50px
+  // over the pop-up title (box is centred).
   imagePreviewContainer: {
     position: 'relative',
-    width: '80%',
+    width: '100%',
     height: 400,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   imageLoadingOverlay: {
     position: 'absolute',
@@ -2275,7 +2294,7 @@ const styles = StyleSheet.create({
   },
   previewImage: {
     width: '100%',
-    height: 500,
+    height: '100%',
     borderRadius: 8,
     resizeMode: 'contain',
   },

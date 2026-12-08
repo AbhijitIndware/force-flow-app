@@ -1,4 +1,3 @@
-import moment from 'moment';
 import {
   SafeAreaView,
   StyleSheet,
@@ -18,7 +17,6 @@ import { Size } from '../../../utils/fontSize';
 import PageHeader from '../../../components/ui/PageHeader';
 import {
   ShoppingCart,
-  IndianRupee,
   Clock,
   MapPin,
   Package,
@@ -29,6 +27,14 @@ import {
 } from 'lucide-react-native';
 import { useGetAsmUserDetailQuery } from '../../../features/base/base-api';
 import { FlatList } from 'react-native';
+import { formatINR, formatVisitDuration } from '../../../utils/utils';
+import {
+  asmPeriodLabel,
+  attendanceLook,
+  isTodayPeriod,
+  readAsmPeriod,
+  shortDate,
+} from '../../../utils/asmPeriod';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -94,16 +100,12 @@ const StatBox = ({ label, value, color }: any) => (
 // ─── Screen ───────────────────────────────────────────────────────────────────
 const DetailByUserScreen = ({ navigation, route }: Props) => {
   const { employee_id } = route?.params ?? {};
-  const rawDate = route?.params?.date;
-  const date: string =
-    rawDate instanceof Date
-      ? moment(rawDate).format('YYYY-MM-DD')
-      : typeof rawDate === 'string'
-        ? rawDate
-        : moment().format('YYYY-MM-DD');
+  // Same dates and store type as the dashboard.
+  const period = readAsmPeriod(route?.params);
+  const { date, from_date, to_date, store_type, isRange } = period;
 
   const { data, isFetching, isError, refetch } = useGetAsmUserDetailQuery(
-    { employee: employee_id, date },
+    { employee: employee_id, date, from_date, to_date, store_type },
     { skip: !employee_id || !date, refetchOnMountOrArgChange: true },
   );
 
@@ -143,7 +145,7 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
   const orders = msg.orders ?? [];
   const visits = msg.visits ?? [];
 
-  const isPresent = emp?.attendance_status === 'Present';
+  const look = attendanceLook(emp?.attendance_status, isTodayPeriod(period));
   const initials = emp?.employee_name
     ? emp.employee_name
       .split(' ')
@@ -174,37 +176,41 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
             <View style={styles.heroInfo}>
               <Text style={styles.empName}>{emp?.employee_name ?? '—'}</Text>
               <Text style={styles.empDesig}>{emp?.designation ?? ''}</Text>
+              <Text style={styles.empDesig}>{asmPeriodLabel(period)}</Text>
 
               {/* Attendance badge + times */}
               <View style={styles.attRow}>
-                <View
-                  style={[
-                    styles.attBadge,
-                    {
-                      backgroundColor: isPresent ? C.greenSoft : C.redSoft,
-                      borderColor: isPresent ? `${C.green}40` : `${C.red}40`,
-                    },
-                  ]}>
-                  {isPresent ? (
-                    <UserCheck size={11} color={C.green} strokeWidth={2.5} />
-                  ) : (
-                    <UserX size={11} color={C.red} strokeWidth={2.5} />
-                  )}
-                  <Text style={[styles.attBadgeText, { color: isPresent ? C.green : C.red }]}>
-                    {emp?.attendance_status ?? '—'}
-                  </Text>
-                </View>
+                {/* One date: attendance badge. Two dates: only the days line. */}
+                {!isRange && (
+                  <View
+                    style={[
+                      styles.attBadge,
+                      { backgroundColor: look.bg, borderColor: `${look.color}40` },
+                    ]}>
+                    {look.ok ? (
+                      <UserCheck size={11} color={look.color} strokeWidth={2.5} />
+                    ) : (
+                      <UserX size={11} color={look.color} strokeWidth={2.5} />
+                    )}
+                    <Text style={[styles.attBadgeText, { color: look.color }]}>
+                      {look.label}
+                    </Text>
+                  </View>
+                )}
 
                 {emp?.check_in_time ? (
                   <View style={styles.timeTag}>
                     <Clock size={10} color={C.green} strokeWidth={2} />
                     <Text style={[styles.timeTagText, { color: C.green }]}>
-                      In {toReadableTime(emp.check_in_time)}
+                      {/* Two dates: check_in_time holds "21 of 25 days" */}
+                      {isRange
+                        ? `Present · ${emp.check_in_time}`
+                        : `In ${toReadableTime(emp.check_in_time)}`}
                     </Text>
                   </View>
                 ) : null}
 
-                {emp?.check_out_time ? (
+                {!isRange && emp?.check_out_time ? (
                   <View style={styles.timeTag}>
                     <Clock size={10} color={C.red} strokeWidth={2} />
                     <Text style={[styles.timeTagText, { color: C.red }]}>
@@ -219,7 +225,7 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
           {/* ── Stats row: PJP + Orders + Stores ── */}
           <View style={styles.heroStatsRow}>
             {/* PJP block */}
-            <View style={[styles.heroStatBlock, { borderRightWidth: 1, borderRightColor: C.border, flex: 1.5 }]}>
+            <View style={[styles.heroStatBlock, styles.heroStatBlockPjp]}>
               <Text style={styles.heroStatTitle}>PJP</Text>
               <View style={styles.heroStatInner}>
                 <StatBox label="Planned" value={pjp?.planned ?? 0} color={C.textSub} />
@@ -232,7 +238,7 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
             {/* Stores block */}
             <View style={styles.heroStatBlock}>
               <Text style={styles.heroStatTitle}>Stores Created</Text>
-              <View style={[styles.heroStatInner, { justifyContent: 'flex-start' }]}>
+              <View style={styles.heroStatInner}>
                 <StatBox label="Created" value={storesCreated?.created ?? 0} color={C.amber} />
                 {/* <StatBox label="Success" value={storesCreated?.successful ?? 0} color={C.green} /> */}
               </View>
@@ -261,18 +267,33 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
             </View>
             <View style={styles.orderSummaryDivider} />
             <View style={styles.orderSummaryItem}>
-              <Text style={[styles.orderSummaryVal, { color: C.green }]}>
-                {ordersSummary?.order_value > 0
-                  ? `₹${(ordersSummary.order_value / 1000).toFixed(1)}K`
-                  : '—'}
+              <Text
+                style={[styles.orderSummaryVal, { color: C.green }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}>
+                {formatINR(ordersSummary?.order_value)}
               </Text>
               <Text style={styles.orderSummaryLabel}>Value</Text>
             </View>
           </View>
 
+          {/* Totals count approved orders only; say how many wait for approval. */}
+          {(ordersSummary?.draft ?? 0) > 0 && (
+            <Text style={styles.draftLine}>
+              {ordersSummary?.orders ?? 0} approved · {ordersSummary.draft} waiting
+              for approval
+              {ordersSummary?.draft_value
+                ? ` (${formatINR(ordersSummary.draft_value)})`
+                : ''}
+            </Text>
+          )}
+
           {/* Order list */}
           {orders.length === 0 ? (
-            <Text style={styles.emptyText}>No orders for this date</Text>
+            <Text style={styles.emptyText}>
+              {isRange ? 'No orders in this period' : 'No orders for this date'}
+            </Text>
           ) : (
             <FlatList
               data={orders}
@@ -311,7 +332,9 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
                                 : C.green,
                           },
                         ]}>
-                        {order.delivery_display_status}
+                        {order.delivery_display_status === 'Pending'
+                          ? 'Waiting for approval'
+                          : order.delivery_display_status}
                       </Text>
                     </View>
                   </View>
@@ -323,13 +346,15 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
                   <View style={styles.orderMeta}>
                     <View style={styles.orderMetaItem}>
                       <Clock size={11} color={C.textMuted} strokeWidth={2} />
-                      <Text style={styles.orderMetaText}>{toReadableTime(order.time)}</Text>
+                      <Text style={styles.orderMetaText}>
+                        {isRange && order.date ? `${shortDate(order.date)}, ` : ''}
+                        {toReadableTime(order.time)}
+                      </Text>
                     </View>
                     <Text style={styles.orderMetaDot}>·</Text>
                     <View style={styles.orderMetaItem}>
-                      <IndianRupee size={11} color={C.purple} strokeWidth={2} />
                       <Text style={[styles.orderMetaText, { color: C.purple, fontWeight: '700' }]}>
-                        {order.grand_total?.toLocaleString('en-IN')}
+                        {formatINR(order.grand_total)}
                       </Text>
                     </View>
                     <Text style={styles.orderMetaDot}>·</Text>
@@ -375,7 +400,8 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
             {visits.map((v: any, idx: number) => {
               const visited = !!v.check_in_time;
               return (
-                <View key={v.store_id ?? idx}>
+                // A store can come more than once over several dates.
+                <View key={`${v.date ?? ''}-${v.store_id ?? idx}`}>
                   {idx > 0 && <View style={styles.divider} />}
                   <View style={styles.visitRow}>
                     {/* Icon */}
@@ -421,6 +447,7 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
                       </View>
 
                       <Text style={styles.visitSub}>
+                        {isRange && v.date ? `${shortDate(v.date)}  ·  ` : ''}
                         {v.store_type}
                         {v.zone ? `  ·  ${v.zone}` : ''}
                       </Text>
@@ -445,7 +472,11 @@ const DetailByUserScreen = ({ navigation, route }: Props) => {
                             <View style={styles.visitTimeChip}>
                               <Text style={[styles.visitTimeLabel, { color: C.purple }]}>Spent</Text>
                               <Text style={[styles.visitTimeVal, { color: C.purple }]}>
-                                {v.spent_time}
+                                {formatVisitDuration(
+                                  v.check_in_time,
+                                  v.check_out_time,
+                                  v.spent_time,
+                                )}
                               </Text>
                             </View>
                           ) : null}
@@ -541,8 +572,13 @@ const styles = StyleSheet.create({
     borderTopColor: '#F0F2F6',
     marginHorizontal: 0,
   },
-  heroStatBlock: { flex: 1, padding: 14 },
+  // Both blocks: same padding, title on the same line, figures centred under it.
+  heroStatBlock: { flex: 1, paddingHorizontal: 10, paddingVertical: 14, justifyContent: 'flex-start' },
+  heroStatBlockPjp: { flex: 1.5, borderRightWidth: 1, borderRightColor: C.border },
   heroStatTitle: {
+    textAlign: 'center',
+    height: 14,
+    lineHeight: 14,
     fontSize: 10,
     fontWeight: '700',
     color: '#828282',
@@ -551,7 +587,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: 10,
   },
-  heroStatInner: { flexDirection: 'row', justifyContent: 'space-around' },
+  heroStatInner: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-start' },
   statBox: { alignItems: 'center' },
   statVal: { fontSize: 16, fontWeight: '800', fontFamily: Fonts.bold },
   statLabel: { fontSize: 9, color: '#828282', fontFamily: Fonts.medium, marginTop: 2, textAlign: 'center' },
@@ -594,6 +630,14 @@ const styles = StyleSheet.create({
   orderSummaryItem: { flex: 1, alignItems: 'center' },
   orderSummaryVal: { fontSize: 17, fontWeight: '800', fontFamily: Fonts.bold },
   orderSummaryLabel: { fontSize: 9, color: '#828282', fontFamily: Fonts.medium, marginTop: 3 },
+  draftLine: {
+    fontSize: 11,
+    color: '#828282',
+    fontFamily: Fonts.medium,
+    textAlign: 'center',
+    marginTop: -6,
+    marginBottom: 10,
+  },
   orderSummaryDivider: { width: 1, backgroundColor: C.border, marginVertical: 4 },
 
   // Order row

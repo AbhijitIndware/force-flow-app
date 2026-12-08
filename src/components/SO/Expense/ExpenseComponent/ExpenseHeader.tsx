@@ -13,6 +13,7 @@ import {Fonts} from '../../../../constants';
 import {Colors} from '../../../../utils/colors';
 import {Size} from '../../../../utils/fontSize';
 import ReusableDropdownv2 from '../../../ui-lib/resusable-dropdown-v2';
+import {formatINR} from '../../../../utils/utils';
 
 const {width} = Dimensions.get('window');
 
@@ -62,7 +63,7 @@ const BREAKDOWN_ITEMS: {
 const formatAmount = (val: number) => {
   if (val === 0) return '₹0';
   if (val >= 1000) return `₹${(val / 1000).toFixed(1)}k`;
-  return `₹${val}`;
+  return formatINR(val);
 };
 
 const ExpenseHeader: React.FC<Props> = ({

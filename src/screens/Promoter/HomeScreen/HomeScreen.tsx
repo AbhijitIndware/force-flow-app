@@ -22,7 +22,6 @@ import {Size} from '../../../utils/fontSize';
 import {Divider} from '@rneui/themed';
 import {
   ArrowRight,
-  BookOpen,
   Camera,
   ChartCandlestick,
   Clock3,
@@ -72,10 +71,12 @@ import {
   IPromoterHomeData,
   IAttendanceStatusData,
 } from '../../../types/baseType';
-import {TargetMetricBox} from '../../../components/SO/HomeScreen/Common';
 import moment from 'moment';
 import {PromotorShift} from '../../../components/SO/HomeScreen/PromoterShift';
 import {useIsTeamLeader} from '../../../utils/roles';
+import {NeedHelp} from '../../../components/SO/HomeScreen/NeedHelp';
+import {PromoterMyMonthCard} from '../../../components/Promoter/Home/PromoterMyMonthCard';
+import {TeamLeaderMyTeamCard} from '../../../components/Promoter/Home/TeamLeaderMyTeamCard';
 
 const {width} = Dimensions.get('window');
 
@@ -186,17 +187,6 @@ const HomeScreen = ({navigation, route}: Props) => {
   const currentStoreName = isTL
     ? attendanceStatus?.actions?.open_store?.store_name
     : attendanceStatus?.shift_info?.store_name;
-
-  const salesPct =
-    target && target.sales_target > 0
-      ? parseFloat(
-          ((target.achieved_value / target.sales_target) * 100).toFixed(2),
-        )
-      : 0;
-  const ddnPct =
-    target && target.ddn_target > 0
-      ? parseFloat(((target.ddn_value / target.ddn_target) * 100).toFixed(2))
-      : 0;
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -461,50 +451,12 @@ const HomeScreen = ({navigation, route}: Props) => {
             </TouchableOpacity>
           </View> */}
 
-          <View style={[styles.container, {paddingTop: 20}]}>
-            <Text style={styles.SectionHeading}>
-              Target vs Achievement{' '}
-              <Text style={{fontFamily: Fonts.regular}}>(Value)</Text>
-            </Text>
-            <View style={styles.metricRow}>
-              <TargetMetricBox
-                label="Sales Target"
-                achieved={`₹${
-                  (target?.achieved_value ?? 0) % 1 !== 0
-                    ? (target?.achieved_value ?? 0).toFixed(2)
-                    : target?.achieved_value ?? 0
-                }`}
-                target={`₹${
-                  target?.sales_target?.toLocaleString('en-IN') || 0
-                }`}
-                rate={target?.percentage ?? salesPct}
-                accentColor="#0F6E56"
-              />
-              <TargetMetricBox
-                label="DDN Target"
-                achieved={`₹${
-                  (target?.ddn_value ?? 0) % 1 !== 0
-                    ? (target?.ddn_value ?? 0).toFixed(2)
-                    : target?.ddn_value ?? 0
-                }`}
-                target={`₹${target?.ddn_target?.toLocaleString('en-IN') || 0}`}
-                rate={ddnPct}
-                accentColor="#185FA5"
-              />
-            </View>
-            <View style={[styles.metricRow, {marginTop: 10}]}>
-              <TargetMetricBox
-                label={target?.basis === 'sold' ? 'Sold' : 'Orders'}
-                achieved={`${
-                  target?.basis === 'sold'
-                    ? target?.achieved_qty || 0
-                    : target?.order_count || 0
-                }`}
-                target=""
-                accentColor="#534AB7"
-              />
-            </View>
-          </View>
+          {/* Promoter: this month in pieces. Team Leader: the team. */}
+          {isTL ? (
+            <TeamLeaderMyTeamCard navigation={navigation} />
+          ) : (
+            <PromoterMyMonthCard target={target} />
+          )}
 
           {/* <View style={[styles.container, {paddingTop: 20}]}>
             <Text style={styles.SectionHeading}>Incentive Status</Text>
@@ -555,31 +507,14 @@ const HomeScreen = ({navigation, route}: Props) => {
             </View>
           </View> */}
 
-          <View style={[styles.container, {paddingTop: 20}]}>
-            <Text style={styles.SectionHeading}>Are you in a new store?</Text>
-            {/* No opening-stock step: a promoter's first count in a store
-                becomes its opening stock on the server. */}
-            <View style={styles.newStoreCard}>
-              <TouchableOpacity
-                style={styles.listLink}
-                onPress={() => navigation.navigate('UserManualScreen')}>
-                <View style={styles.linkIconBox}>
-                  <BookOpen strokeWidth={1.8} color={Colors.white} size={18} />
-                </View>
-                <Text style={styles.listLinkText}>Check the user manual</Text>
-                <Ionicons
-                  name="chevron-forward-outline"
-                  size={16}
-                  color={Colors.gray}
-                />
-              </TouchableOpacity>
-            </View>
-          </View>
-          <View style={[styles.LinkSection, {paddingVertical: 15}]}>
+          <NeedHelp navigation={navigation} />
+          {/* Same gap and heading as Quick links on the SO / ASM Home. */}
+          <View
+            style={[styles.LinkSection, {paddingVertical: 15, marginTop: 10}]}>
             <Text
               style={[
                 styles.SectionHeading,
-                {marginBottom: 10, paddingHorizontal: 20},
+                {marginBottom: 10, paddingHorizontal: 20, fontSize: Size.md},
               ]}>
               Quick links
             </Text>

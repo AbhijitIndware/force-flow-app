@@ -39,6 +39,7 @@ import {
   useGetPromoterDayQuery,
   useGetPromoterSalesQuery,
 } from '../../../features/base/promoter-base-api';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -902,7 +903,7 @@ const PromoterDayDetailScreen = ({ navigation, route }: Props) => {
                 );
               }}
               ListEmptyComponent={
-                <Text style={styles.modalEmptyText}>No promoters found</Text>
+                <EmptyState compact message="No promoters found" />
               }
             />
           </View>

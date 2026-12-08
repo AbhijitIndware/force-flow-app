@@ -46,6 +46,8 @@ import {
   getSafeServerMessage,
   getUserFacingError,
 } from '../../../utils/errorMessage';
+import EmptyState from '../../../components/ui/EmptyState';
+import ResultModal, {ResultInfo} from '../../../components/ui/ResultModal';
 
 // Rendered both as a stack screen and as a bottom-bar tab, so only the
 // navigation calls it uses are typed.
@@ -62,6 +64,18 @@ type OpeningTarget = {
 };
 
 const API_DATE = 'YYYY-MM-DD';
+
+// How far back sales can be entered: always at least this many previous
+// days (even across a month change), and any day of the current month.
+const BACKDATE_DAYS = 2;
+
+const earliestSalesDate = () =>
+  moment
+    .min(
+      moment().startOf('month'),
+      moment().subtract(BACKDATE_DAYS, 'days').startOf('day'),
+    )
+    .toDate();
 
 const toCount = (value: string) => {
   const n = parseInt(value, 10);
@@ -87,6 +101,12 @@ const DailySalesScreen = ({navigation, route}: Props) => {
   // Server refusals, shown on the form / in the opening dialog.
   const [formError, setFormError] = useState('');
   const [openingError, setOpeningError] = useState('');
+  // Popups: a refused save, or "Discard unsaved sales?"
+  const [notice, setNotice] = useState<ResultInfo | null>(null);
+  // After another popup (confirm sheet, date picker) closes. iOS can't open
+  // a Modal while one is still closing.
+  const showNoticeLater = (info: ResultInfo) =>
+    setTimeout(() => setNotice(info), Platform.OS === 'ios' ? 400 : 0);
 
   const {data: storesResponse} = useStockStores();
   const stores = useMemo(
@@ -167,6 +187,20 @@ const DailySalesScreen = ({navigation, route}: Props) => {
     );
   }, [sheet, search]);
 
+  // The search finds nothing on the list but matches an item that has no
+  // opening yet: point to Add item.
+  const searchMatchesAddItem = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (
+      !!q &&
+      (sheet?.add_items ?? []).some(
+        item =>
+          item.item_name?.toLowerCase().includes(q) ||
+          item.item_code?.toLowerCase().includes(q),
+      )
+    );
+  }, [sheet, search]);
+
   const addItems = useMemo(() => {
     const all = sheet?.add_items ?? [];
     const q = addSearch.trim().toLowerCase();
@@ -219,6 +253,36 @@ const DailySalesScreen = ({navigation, route}: Props) => {
     const byCode = Object.fromEntries(
       sheet.items.map(item => [item.item_code, item]),
     );
+    // A save is all or nothing: one item over its stock and the server
+    // refuses the whole entry. Stop here instead of asking to confirm.
+    // (Lowering an already-saved figure that is above stock is allowed.)
+    const overStock = changedRows.filter(row => {
+      const item = byCode[row.item_code];
+      return (
+        row.qty > Number(item?.max_sold ?? 0) &&
+        row.qty > Number(item?.sold || 0)
+      );
+    });
+    if (overStock.length) {
+      const lines = overStock.map(row => {
+        const item = byCode[row.item_code];
+        return `${item?.item_name ?? row.item_code}: only ${Number(
+          item?.max_sold ?? 0,
+        )} in stock`;
+      });
+      setNotice({
+        tone: 'error',
+        title: 'More than in stock',
+        message: [
+          ...lines,
+          '',
+          isToday
+            ? 'If more came in, record it in Receive Stock first. Nothing was saved.'
+            : 'If more came in before that day, ask your office to add the delivery with its date. Nothing was saved.',
+        ].join('\n'),
+      });
+      return;
+    }
     const rows = changedRows.map(row => {
       const item = byCode[row.item_code];
       const savedSold = Number(item?.sold || 0);
@@ -276,9 +340,11 @@ const DailySalesScreen = ({navigation, route}: Props) => {
       const result = response?.message;
       setConfirm(null);
       if (!result?.success) {
-        setFormError(
-          getSafeServerMessage(result?.message) ?? 'Could not save sales.',
-        );
+        // The server's text already ends with "Nothing was saved."
+        const message =
+          getSafeServerMessage(result?.message) ?? 'Could not save sales.';
+        setFormError(message);
+        showNoticeLater({tone: 'error', title: 'Not saved', message});
         return;
       }
       Toast.show({
@@ -292,8 +358,26 @@ const DailySalesScreen = ({navigation, route}: Props) => {
       setEdits({});
     } catch (error: any) {
       setConfirm(null);
-      setFormError(getUserFacingError(error, 'Could not save sales.'));
+      const message = getUserFacingError(error, 'Could not save sales.');
+      setFormError(message);
+      showNoticeLater({tone: 'error', title: 'Not saved', message});
     }
+  };
+
+  // Changing the store or day starts from that day's saved figures, so ask
+  // before throwing away figures typed and not saved.
+  const confirmDiscard = (apply: () => void) => {
+    if (!changedRows.length) {
+      apply();
+      return;
+    }
+    setNotice({
+      tone: 'warning',
+      title: 'Discard unsaved sales?',
+      message: `${changedRows.length} item(s) typed here are not saved yet. They will be lost.`,
+      buttonLabel: 'Cancel',
+      action: {label: 'Discard', onPress: apply},
+    });
   };
 
   const openOpeningDialog = (target: OpeningTarget) => {
@@ -500,7 +584,11 @@ const DailySalesScreen = ({navigation, route}: Props) => {
             placeholder="store"
             data={storeOptions}
             value={store}
-            onChange={value => setStore(value)}
+            onChange={value => {
+              if (value !== store) {
+                confirmDiscard(() => setStore(value));
+              }
+            }}
             error={false}
             field="label"
             label="Store"
@@ -578,11 +666,15 @@ const DailySalesScreen = ({navigation, route}: Props) => {
           refreshing={isFetching}
           onRefresh={refetch}
           ListEmptyComponent={
-            <Text style={styles.empty}>
-              {search
-                ? `No items match "${search}"`
-                : 'No items yet. Tap "Add item" and give what is on the shelf.'}
-            </Text>
+            <EmptyState
+              message={
+                searchMatchesAddItem
+                  ? 'No opening stock yet. Tap Add item and enter what is on the shelf.'
+                  : search
+                  ? `No items match "${search}"`
+                  : 'No items yet. Tap "Add item" and give what is on the shelf.'
+              }
+            />
           }
         />
       )}
@@ -609,16 +701,26 @@ const DailySalesScreen = ({navigation, route}: Props) => {
         </View>
       ) : null}
 
+      <ResultModal result={notice} onClose={() => setNotice(null)} />
+
       <DateTimePickerModal
         isVisible={datePickerOpen}
         mode="date"
         date={moment(date).toDate()}
         // Any day of the current month; no future days.
-        minimumDate={moment().startOf('month').toDate()}
+        minimumDate={earliestSalesDate()}
         maximumDate={moment().toDate()}
         onConfirm={picked => {
           setDatePickerOpen(false);
-          setDate(moment(picked).format(API_DATE));
+          const next = moment(picked).format(API_DATE);
+          if (next === date) {
+            return;
+          }
+          // iOS can't show the next popup while the picker is closing
+          setTimeout(
+            () => confirmDiscard(() => setDate(next)),
+            Platform.OS === 'ios' ? 400 : 0,
+          );
         }}
         onCancel={() => setDatePickerOpen(false)}
       />

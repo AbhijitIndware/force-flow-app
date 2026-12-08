@@ -20,8 +20,12 @@ import {
   useSubmitExpenseClaimMutation,
   useDeleteExpenseRowMutation,
   useReviseExpenseClaimMutation,
+  useRecallExpenseClaimMutation,
   useGetClaimDetailQuery,
+  useAddRowBillMutation,
+  useRemoveRowBillMutation,
 } from '../../../features/tada/tadaApiv2';
+import {BillFile} from './AddExpense/BillPickerSheet';
 import {fileToBase64} from '../../../utils/fileUtils';
 import {validateFile} from '../../../utils/uploadValidation';
 import {useAppSelector} from '../../../store/hook';
@@ -31,11 +35,13 @@ import {EmployeeStrip} from './AddExpense/EmployeeStrip';
 import {PjpSelectionDropdown} from './AddExpense/PjpSelectionDropdown';
 import {DraftStatusBadge} from './AddExpense/DraftStatusBadge';
 import {ProgressOverlay} from './AddExpense/ProgressOverlay';
+import ResultModal from '../../ui/ResultModal';
 import {ExpenseRowCard} from './AddExpense/ExpenseRowCard';
 import {ExpenseClaimResponse} from '../../../types/tadaType';
 import {
   getUserFacingError,
   getSafeServerMessage,
+  isServerSuccess,
   getServerBody,
   getServerErrorCode,
 } from '../../../utils/errorMessage';
@@ -55,6 +61,8 @@ export type LocalExpenseItem = {
   incidental_bill_month?: string;
   row_id?: string;
   is_self_arranged_stay?: number;
+  /** Server's amount for the row after its rules (set once saved) */
+  sanctioned_amount?: number;
 };
 
 type Props = {
@@ -69,6 +77,8 @@ const AddExpenseComponent = ({
   existingDetail,
 }: Props) => {
   const [total, setTotal] = useState(0);
+  // Server's claim total after its rules; null until the claim is loaded
+  const [sanctionedTotal, setSanctionedTotal] = useState<number | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [expenses, setExpenses] = useState<LocalExpenseItem[]>([]);
   const [claimId, setClaimId] = useState<string | null>(
@@ -86,12 +96,19 @@ const AddExpenseComponent = ({
 
   const [createExpenseDraft] = useCreateExpenseDraftMutation();
   const [addExpenseRow] = useAddExpenseRowMutation();
+  const [addRowBill] = useAddRowBillMutation();
+  const [removeRowBill] = useRemoveRowBillMutation();
   const [submitExpenseClaim] = useSubmitExpenseClaimMutation();
   const [deleteExpenseRow] = useDeleteExpenseRowMutation();
   const [reviseExpenseClaim] = useReviseExpenseClaimMutation();
+  const [recallExpenseClaim] = useRecallExpenseClaimMutation();
+  const [showRecallConfirm, setShowRecallConfirm] = useState(false);
 
   const employee = useAppSelector(
     state => state?.persistedReducer?.authSlice?.employee,
+  );
+  const empId = useAppSelector(
+    state => state?.persistedReducer?.authSlice?.empId,
   );
 
   const workflowStatus: string =
@@ -108,14 +125,19 @@ const AddExpenseComponent = ({
   const maxRevisions = existingDetail?.message?.data?.max_revisions ?? 1;
   const isMaxRevisionReached = isRejected && revisionsRemaining <= 0;
 
-  // Extra km figures from the server; the two home legs stay hidden while 0.
+  // Edit (recall) is offered only on the user's own claim while it waits for
+  // the manager. The server re-checks both.
+  const claimOwner = existingDetail?.message?.data?.employee;
+  const isOwnClaim = !claimOwner || !empId || claimOwner === empId;
+  const canRecall = isPendingApproval && isOwnClaim;
+
+  // One km figure for the employee: Total km (home to home) = journey_km,
+  // the server's figure (home → PJP start + PJP km + PJP end → home).
+  // Before the claim is loaded, the draft's distance_km is the same total.
   const detailData = existingDetail?.message?.data;
-  const kmRows = [
-    {label: 'KM Gone From HQ', value: detailData?.hq_distance_km},
-    {label: 'KM Home to PJP Start', value: detailData?.home_to_start_km},
-    {label: 'KM PJP End to Home', value: detailData?.end_to_home_km},
-    {label: 'KM Paid On', value: detailData?.journey_km},
-  ].filter(row => claimId && Number(row.value) > 0);
+  const totalKm = detailData?.journey_km ?? distanceKm;
+  // KM Gone From HQ decides HQ / Ex-HQ / Outstation, so the DA.
+  const hqKm = claimId ? detailData?.hq_distance_km : undefined;
 
   // ── Derive workflow status from API ──
   useEffect(() => {
@@ -128,6 +150,8 @@ const AddExpenseComponent = ({
     setIsSelfArrangedStay(
       existingDetail?.message?.data?.is_self_arranged_stay === 1,
     );
+    const serverTotal = existingDetail?.message?.data?.total_sanctioned_amount;
+    setSanctionedTotal(typeof serverTotal === 'number' ? serverTotal : null);
     if (!rows?.length) return;
     const mapped: LocalExpenseItem[] = rows.map((r: any) => ({
       expense_type: r.expense_type,
@@ -142,7 +166,13 @@ const AddExpenseComponent = ({
       ta_km: r.ta_km,
       incidental_bill_month: r.incidental_bill_month,
       row_id: r.row_id,
-      attachment: r.receipt_url,
+      sanctioned_amount:
+        r.sanctioned_amount != null ? Number(r.sanctioned_amount) : undefined,
+      attachment: r.receipt_urls?.length
+        ? r.receipt_urls
+        : r.receipt_url
+        ? [r.receipt_url]
+        : null,
     }));
     setExpenses(mapped);
     setTotal(mapped.reduce((s, r) => s + r.amount, 0));
@@ -243,6 +273,121 @@ const AddExpenseComponent = ({
     }
   };
 
+  // Read and validate picked bills. Returns null (after a toast) if one fails.
+  const prepareBillImages = async (
+    files: BillFile[],
+  ): Promise<{mime: string; data: string}[] | null> => {
+    const images: {mime: string; data: string}[] = [];
+    for (const [i, file] of files.entries()) {
+      if (files.length > 1) {
+        setUploadStep(`Preparing bill ${i + 1} of ${files.length}...`);
+      }
+      const base64 = await fileToBase64(file.uri, file.type);
+      const validation = validateFile(
+        {name: file.name, type: file.type},
+        {allowPdf: true, base64Data: base64},
+      );
+      if (!validation.valid) {
+        Toast.show({
+          type: 'error',
+          text1: `${file.name || 'Bill'} rejected: ${validation.reason}`,
+          position: 'top',
+        });
+        return null;
+      }
+      images.push({mime: file.type, data: base64});
+    }
+    return images;
+  };
+
+  // ── Bills on a saved row (Draft only) ──
+  // The server re-prices the row, so take its amounts from the response.
+  const applyRowBillResult = (rowId: string, data: any) => {
+    if (!data) return;
+    setExpenses(prev =>
+      prev.map(e =>
+        e.row_id === rowId
+          ? {
+              ...e,
+              attachment: data.receipt_urls?.length ? data.receipt_urls : null,
+              sanctioned_amount:
+                data.sanctioned_amount != null
+                  ? Number(data.sanctioned_amount)
+                  : e.sanctioned_amount,
+            }
+          : e,
+      ),
+    );
+    if (data.total_sanctioned_amount != null) {
+      setSanctionedTotal(Number(data.total_sanctioned_amount));
+    }
+  };
+
+  const runRowBillCall = async (
+    step: string,
+    fallback: string,
+    call: () => Promise<any>,
+    rowId: string,
+  ) => {
+    try {
+      setLoading(true);
+      setUploadStep(step);
+      const res = await call();
+      if (res === null) return; // a picked file failed validation (toast shown)
+      if (res?.message?.status === 'error' || res?.message?.success === false) {
+        if (handleNotDraft(res, 'This claim is no longer a draft.')) return;
+        // Show the server's reason, e.g. a rail row's last bill can't go
+        Toast.show({
+          type: 'error',
+          text1: getSafeServerMessage(res?.message?.message) ?? fallback,
+          position: 'top',
+        });
+        return;
+      }
+      applyRowBillResult(rowId, res?.message?.data);
+    } catch (error: any) {
+      if (handleNotDraft(error, 'This claim is no longer a draft.')) return;
+      Toast.show({
+        type: 'error',
+        text1: getUserFacingError(error, fallback),
+        position: 'top',
+      });
+    } finally {
+      setLoading(false);
+      setUploadStep('');
+    }
+  };
+
+  const handleAddRowBills = (rowId: string, files: BillFile[]) => {
+    if (!claimId || !files.length) return;
+    return runRowBillCall(
+      'Adding bill...',
+      'Failed to add the bill',
+      async () => {
+        const images = await prepareBillImages(files);
+        if (!images) return null;
+        setUploadStep('Adding bill...');
+        return addRowBill({claim_id: claimId, row_id: rowId, images}).unwrap();
+      },
+      rowId,
+    );
+  };
+
+  const handleRemoveRowBill = (rowId: string, fileUrl: string) => {
+    if (!claimId) return;
+    return runRowBillCall(
+      'Removing bill...',
+      'Failed to remove the bill',
+      () =>
+        removeRowBill({
+          claim_id: claimId,
+          row_id: rowId,
+          file_url: fileUrl,
+        }).unwrap(),
+      rowId,
+    );
+  };
+
   // ── Step 2: Add Row ──
   const handleAddLocalExpense = async (item: LocalExpenseItem) => {
     if (!claimId) {
@@ -252,33 +397,22 @@ const AddExpenseComponent = ({
     try {
       setLoading(true);
       setUploadStep('Adding expense item...');
-      let imageData = undefined;
-      if (item.attachment) {
-        const base64 = await fileToBase64(
-          item.attachment.uri,
-          item.attachment.type,
-        );
-        const validation = validateFile(
-          {name: item.attachment.name, type: item.attachment.type},
-          {allowPdf: true, base64Data: base64},
-        );
-        if (!validation.valid) {
-          Toast.show({
-            type: 'error',
-            text1: `Attachment rejected: ${validation.reason}`,
-            position: 'top',
-          });
-          return;
-        }
-        imageData = {mime: item.attachment.type, data: base64};
-      }
+      const files: any[] = Array.isArray(item.attachment)
+        ? item.attachment
+        : item.attachment
+        ? [item.attachment]
+        : [];
+      const images = await prepareBillImages(files);
+      if (!images) return;
+      setUploadStep('Adding expense item...');
       const rowRes = await addExpenseRow({
         claim_id: claimId,
         expense_type: item.expense_type as any,
         amount: item.amount,
         date: item.expense_date,
         description: item.custom_claim_description,
-        image: imageData,
+        // Send only `images`: the server stores `image` as a separate bill
+        images: images.length ? images : undefined,
         ta_rail_class: item.ta_rail_class as any,
         is_local: item.is_local as any,
         telecom_bill_month: item.telecom_bill_month,
@@ -450,6 +584,44 @@ const AddExpenseComponent = ({
     }
   };
 
+  // ── Edit after submit (Pending Approval → Draft) ──
+  const doRecallClaim = async () => {
+    if (!claimId) return;
+    try {
+      setLoading(true);
+      setUploadStep('Pulling claim back to Draft...');
+      const res = await recallExpenseClaim({claim_id: claimId}).unwrap();
+      const msg = getSafeServerMessage(res?.message?.message);
+      if (!isServerSuccess(res)) {
+        // e.g. the manager has already acted on it
+        Toast.show({
+          type: 'error',
+          text1: msg ?? 'This claim can no longer be edited.',
+          position: 'top',
+        });
+        return;
+      }
+      Toast.show({
+        type: 'success',
+        text1: msg ?? 'Claim is back in Draft. Submit it again when done.',
+        position: 'top',
+      });
+      // It's a Draft now: reload so the usual edit and submit screens apply.
+      reopenClaim(claimId);
+    } catch (error: any) {
+      Toast.show({
+        type: 'error',
+        text1: getUserFacingError(error, 'Failed to edit claim'),
+        position: 'top',
+      });
+    } finally {
+      setLoading(false);
+      setUploadStep('');
+    }
+  };
+
+  const handleRecallClaim = () => setShowRecallConfirm(true);
+
   const clearFormData = () => {
     setExpenses([]);
     setTotal(0);
@@ -540,17 +712,17 @@ const AddExpenseComponent = ({
       {/* ── Distance KM Display ── */}
       <View style={styles.distanceCard}>
         <View style={styles.distanceContent}>
-          <Text style={styles.distanceLabel}>KM Travelled on PJP</Text>
+          <Text style={styles.distanceLabel}>Total KM (Home To Home)</Text>
           <Text style={styles.distanceValue}>
-            {distanceKm || distanceKm === 0 ? `${distanceKm} km` : 'N/A'}
+            {totalKm || totalKm === 0 ? `${totalKm} km` : 'N/A'}
           </Text>
         </View>
-        {kmRows.map(row => (
-          <View key={row.label} style={styles.distanceContent}>
-            <Text style={styles.distanceLabel}>{row.label}</Text>
-            <Text style={styles.distanceValue}>{row.value} km</Text>
+        {hqKm != null ? (
+          <View style={styles.distanceContent}>
+            <Text style={styles.distanceLabel}>KM Gone From HQ</Text>
+            <Text style={styles.distanceValue}>{hqKm} km</Text>
           </View>
-        ))}
+        ) : null}
       </View>
 
       {/* ── Self Arranged Stay (only before draft, not in edit mode) ── */}
@@ -598,6 +770,11 @@ const AddExpenseComponent = ({
             <Text style={styles.addBtnTotal}>
               ₹ {total.toLocaleString('en-IN')}
             </Text>
+            {sanctionedTotal != null && sanctionedTotal !== total ? (
+              <Text style={styles.sanctionedTotal}>
+                Sanctioned ₹ {sanctionedTotal.toLocaleString('en-IN')}
+              </Text>
+            ) : null}
           </View>
           {isDraft && (
             <TouchableOpacity
@@ -634,6 +811,16 @@ const AddExpenseComponent = ({
                 expense={expense}
                 loading={loading}
                 onRemove={isDraft ? () => handleRemoveItem(index) : undefined}
+                onAddBills={
+                  isDraft && expense.row_id
+                    ? files => handleAddRowBills(expense.row_id!, files)
+                    : undefined
+                }
+                onRemoveBill={
+                  isDraft && expense.row_id
+                    ? url => handleRemoveRowBill(expense.row_id!, url)
+                    : undefined
+                }
               />
             ))
           )}
@@ -693,6 +880,17 @@ const AddExpenseComponent = ({
                 </Text>
               </TouchableOpacity>
             </View>
+          ) : claimId && canRecall ? (
+            <TouchableOpacity
+              style={[
+                styles.actionBtn,
+                {backgroundColor: Colors.darkButton},
+                loading && styles.disabled,
+              ]}
+              onPress={handleRecallClaim}
+              disabled={loading}>
+              <Text style={styles.actionBtnText}>Edit Claim</Text>
+            </TouchableOpacity>
           ) : (
             <TouchableOpacity
               style={[
@@ -705,6 +903,26 @@ const AddExpenseComponent = ({
           )}
         </>
       )}
+
+      <ResultModal
+        result={
+          showRecallConfirm
+            ? {
+                tone: 'warning',
+                title: 'Edit this claim?',
+                message:
+                  'Pull this claim back to Draft to correct it? Submit it again when done.',
+                points: [
+                  'Your manager won’t see it until you submit again.',
+                  'This doesn’t use up a revision.',
+                ],
+                buttonLabel: 'Cancel',
+                action: {label: 'Edit claim', onPress: doRecallClaim},
+              }
+            : null
+        }
+        onClose={() => setShowRecallConfirm(false)}
+      />
 
       <ProgressOverlay visible={loading} step={uploadStep} />
     </View>
@@ -800,6 +1018,11 @@ const styles = StyleSheet.create({
     fontSize: Size.sm,
     fontFamily: Fonts.medium,
     color: Colors.darkButton,
+  },
+  sanctionedTotal: {
+    fontSize: Size.xxs,
+    fontFamily: Fonts.regular,
+    color: Colors.gray,
   },
   listContent: {
     paddingVertical: 8,

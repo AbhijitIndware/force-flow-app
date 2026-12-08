@@ -16,14 +16,11 @@ import { usePagedList } from '../../../../hooks/usePagedList';
 import { Fonts } from '../../../../constants';
 import { Size } from '../../../../utils/fontSize';
 import { Building2, MapPin, Tag, CalendarDays, ChevronRight, Search, X } from 'lucide-react-native';
-import {
-  UPDATE_DISTRIBUTOR_CACHE_KEY,
-  useGetDistributorListQuery,
-  useUpdateDistributorMutation,
-} from '../../../../features/base/base-api';
+import { useGetDistributorListQuery } from '../../../../features/base/base-api';
 import { Distributor } from '../../../../types/baseType';
 import { windowHeight } from '../../../../utils/utils';
 import moment from 'moment';
+import EmptyState from '../../../ui/EmptyState';
 
 const { width } = Dimensions.get('window');
 const PAGE_SIZE = 20;
@@ -78,17 +75,6 @@ const DistributorTabcontent = ({ navigation, setTotalCount }: any) => {
     }, 500);
     return () => clearTimeout(delayDebounceFn);
   }, [searchInput]);
-
-  // An edit only refetches the page in view, so earlier pages would keep the
-  // old values. Back on page 1 the list is rebuilt from fresh data.
-  const [, { fulfilledTimeStamp: updatedAt }] = useUpdateDistributorMutation({
-    fixedCacheKey: UPDATE_DISTRIBUTOR_CACHE_KEY,
-  });
-  useEffect(() => {
-    if (updatedAt) {
-      setPage(1);
-    }
-  }, [updatedAt]);
 
   const totalCount = data?.message?.data?.pagination?.total_count;
   useEffect(() => {
@@ -258,11 +244,7 @@ const DistributorTabcontent = ({ navigation, setTotalCount }: any) => {
           ) : (
             <>
               {orders.length === 0 ? (
-                <View style={styles.centered}>
-                  <Text style={{ fontSize: 16, color: 'gray' }}>
-                    No Distributor Found
-                  </Text>
-                </View>
+                <EmptyState message="No distributors found" />
               ) : (
                 <FlatList
                   data={orders}

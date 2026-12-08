@@ -16,6 +16,12 @@ interface DistributorInputProps {
   marginBottom?: number;
   height?: number;
   textSize?: number;
+  multiline?: boolean;
+  maxLength?: number;
+  autoCapitalize?: TextInputProps['autoCapitalize'];
+  /** Grey box for a read-only value (opt-in; other disabled inputs keep
+   *  their look). */
+  readOnlyLook?: boolean;
 }
 
 const ReusableInput: React.FC<DistributorInputProps> = ({
@@ -30,11 +36,20 @@ const ReusableInput: React.FC<DistributorInputProps> = ({
   marginBottom = 16,
   height = 45,
   textSize = Size.xs,
+  multiline = false,
+  maxLength,
+  autoCapitalize,
+  readOnlyLook = false,
 }) => (
   <View style={[styles.inputWrapper, {marginBottom}]}>
     <Text style={styles.label}>{label}</Text>
     <TextInput
-      style={[styles.input, {height, fontSize: textSize}]}
+      style={[
+        styles.input,
+        {height, fontSize: textSize},
+        multiline && styles.multiline,
+        readOnlyLook && styles.readOnly,
+      ]}
       placeholder={placeholder ? placeholder : `Enter ${label}`}
       value={value}
       onChangeText={onChangeText}
@@ -42,6 +57,10 @@ const ReusableInput: React.FC<DistributorInputProps> = ({
       placeholderTextColor="#999"
       keyboardType={keyboardType}
       editable={!disabled}
+      multiline={multiline}
+      textAlignVertical={multiline ? 'top' : 'center'}
+      maxLength={maxLength}
+      autoCapitalize={autoCapitalize}
     />
     {error && <Text style={styles.error}>{error}</Text>}
   </View>
@@ -67,6 +86,8 @@ const styles = StyleSheet.create({
     height: 45,
     fontSize: Size.xs,
   },
+  multiline: {height: 90},
+  readOnly: {backgroundColor: '#F3F4F6', color: '#4F4F4F'},
   error: {fontSize: Size.xs, color: 'red', marginTop: 4},
   lockBanner: {
     flexDirection: 'row',

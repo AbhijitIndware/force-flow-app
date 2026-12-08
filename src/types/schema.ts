@@ -9,23 +9,29 @@ export const loginSchema = Yup.object().shape({
   pwd: Yup.string().required('Password is required'),
 });
 
+// Create / Update Distributor: a Sub Stockist only. The group is read-only
+// (the server sets it) and there is no SAP code (System Code comes from the
+// server).
 export const distributorSchema = Yup.object().shape({
   distributor_name: Yup.string()
     .required('Distributor name is required')
     .test('no-forbidden-chars', 'Distributor name cannot contain <, >, -, {, }, [, ], or control characters', forbiddenNameTest),
-  distributor_sap_code: Yup.string().required('SAP code is required'),
-  distributor_group: Yup.string().required('Please select a distributor group'),
-  mobile: Yup.string().required('Mobile number is required'),
+  contact_person: Yup.string().matches(/^[0-9]{0,10}$/, 'Up to 10 digits only'),
+  mobile: Yup.string()
+    .required('Mobile number is required')
+    .matches(/^[0-9]{10}$/, 'Enter a 10-digit mobile number'),
   email: Yup.string()
     .email('Please enter a valid email address')
     .required('Email address is required'),
+  gst_no: Yup.string().matches(/^$|^[0-9A-Z]{15}$/, 'GST No. has 15 characters'),
   zone: Yup.string().required('Please select a zone'),
   state: Yup.string().required('Please select a state'),
-  city: Yup.string().required('Please select a city'),
+  city: Yup.string(),
+  pin_code: Yup.string().matches(/^$|^[0-9]{6}$/, 'Enter a 6-digit pin code'),
+  address: Yup.string(),
 });
 
-// Employee, Reports To, Designation and Distributor Code are set by the server.
-// Edit uses the same rules as add (the SAP code is editable on update).
+// Employee, Reports To, Designation and the codes are set by the server.
 export const distributorEditSchema = distributorSchema;
 
 export const storeSchema = Yup.object().shape({
@@ -141,9 +147,16 @@ export const isBikeClaim = (claim_type?: string) =>
 export const isShareTaxiClaim = (claim_type?: string) =>
   normaliseClaimType(claim_type) === 'TA - Share Taxi';
 
+// Max receipts a single expense row can carry.
+export const MAX_EXPENSE_ATTACHMENTS = 5;
+// `attachment` on an expense row is an array of files (or null).
+export const hasAttachment = (attachment?: unknown) =>
+  Array.isArray(attachment) ? attachment.length > 0 : !!attachment;
+
 // Day's measured distance covers every mode, so bike / un-billed share taxi km must be entered
 export const isKmRequired = (claim_type?: string, attachment?: unknown) =>
-  isBikeClaim(claim_type) || (isShareTaxiClaim(claim_type) && !attachment);
+  isBikeClaim(claim_type) ||
+  (isShareTaxiClaim(claim_type) && !hasAttachment(attachment));
 
 export const expenseItemSchema = Yup.object().shape({
   claim_type: Yup.string().required('Claim type is required'),
@@ -204,7 +217,7 @@ export const expenseItemSchema = Yup.object().shape({
       }
 
       // All other cases → mandatory
-      return !!value;
+      return hasAttachment(value);
     }),
 });
 

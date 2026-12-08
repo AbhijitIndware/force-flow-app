@@ -13,12 +13,14 @@ import LoadingScreen from '../../../components/ui/LoadingScreen';
 import { flexCol, flexRow, itemsCenter } from '../../../utils/styles';
 import { Colors } from '../../../utils/colors';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RouteProp } from '@react-navigation/native';
 import { SoAppStackParamList } from '../../../types/Navigation';
 import { useGetActivityLocationsQuery } from '../../../features/base/base-api';
 import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
 import { MapPin, Plus, Navigation2, Map } from 'lucide-react-native';
 import { imageBaseUrl } from '../../../features/apiBaseUrl';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -27,9 +29,10 @@ type NavigationProp = NativeStackNavigationProp<
 
 type Props = {
   navigation: NavigationProp;
+  route?: RouteProp<SoAppStackParamList, 'ActivityLocationScreen'>;
 };
 
-const ActivityLocationScreen = ({ navigation }: Props) => {
+const ActivityLocationScreen = ({ navigation, route }: Props) => {
   const {
     data: locationsData,
     isLoading,
@@ -83,7 +86,7 @@ const ActivityLocationScreen = ({ navigation }: Props) => {
   return (
     <SafeAreaView style={[flexCol, { flex: 1, backgroundColor: Colors.white }]}>
       <PageHeader
-        title="Activity Locations"
+        title={route?.params?.title ?? 'Activity Locations'}
         navigation={() => navigation.goBack()}
       />
 
@@ -99,15 +102,7 @@ const ActivityLocationScreen = ({ navigation }: Props) => {
             onRefresh={refetch}
             refreshing={isFetching}
             ListEmptyComponent={
-              <View style={styles.emptyContainer}>
-                <Map size={60} color={Colors.lightGray} strokeWidth={1} />
-                <Text style={styles.emptyText}>
-                  No activity locations found
-                </Text>
-                <Text style={styles.emptySubText}>
-                  Add your first location to get started
-                </Text>
-              </View>
+              <EmptyState icon={Map} message="No activity locations found" />
             }
           />
 

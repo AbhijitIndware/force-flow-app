@@ -8,7 +8,7 @@ import ReusableInput from '../../ui-lib/reuseable-input';
 import {useGetItemsQuery} from '../../../features/dropdown/dropdown-api';
 import {useLazyGetWarehousesWithStockQuery} from '../../../features/base/promoter-base-api';
 
-import {uniqueByValue} from '../../../utils/utils';
+import {uniqueByValue, formatINR} from '../../../utils/utils';
 
 /* ---------------- Types ---------------- */
 
@@ -67,7 +67,7 @@ const PromoterSaleItemRow: React.FC<Props> = ({
   useEffect(() => {
     if (data?.message?.data) {
       const newData = data.message.data.map((i: any) => ({
-        label: `${i.item_name} - ₹${i.selling_rate}`,
+        label: `${i.item_name} - ${formatINR(i.selling_rate)}`,
         value: i.item_code,
         rate: i.selling_rate,
       }));

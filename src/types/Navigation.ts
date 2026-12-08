@@ -3,6 +3,7 @@ import {
   PjpListStatus,
   ProductFeedbackItem,
   StockHistoryEntry,
+  TeamTargetsShow,
 } from './baseType';
 import {UserManualVideo} from './userManualType';
 
@@ -58,8 +59,8 @@ type TeamLeaderSoScreens = Pick<
   SoAppStackParamList,
   | 'PartnersScreen'
   | 'OrdersScreen'
-  | 'AddStoreScreen'
   | 'AddDistributorScreen'
+  | 'AddStoreScreen'
   | 'StoreDetailScreen'
   | 'DistributorDetailScreen'
   | 'AddSaleScreen'
@@ -91,15 +92,16 @@ export type SoAppStackParamList = {
   AttendanceScreen: undefined;
   SalesScreen: {index?: number} | undefined;
   ActivityScreen: undefined;
-  OrdersScreen: {index?: number} | undefined;
+  /** title: set by the home link ("Create Order"); defaults to "Orders". */
+  OrdersScreen: {index?: number; title?: string} | undefined;
   PartnersScreen: {index?: number} | undefined;
   ProfileScreen: undefined;
+  // Create Distributor, or Update Distributor with distributorId.
   AddDistributorScreen: {distributorId?: string} | undefined;
   AddStoreScreen: {storeId?: string} | undefined;
   AddMarketVisitScreen: undefined;
   AddPjpScreen: {id?: string; beatPlan?: string | null} | undefined;
   AddSaleScreen: {orderId?: string} | undefined;
-  AddPurchaseScreen: undefined;
   CheckInForm: undefined;
   MarkActivityScreen: undefined;
   NotificationListScreen: undefined;
@@ -114,7 +116,7 @@ export type SoAppStackParamList = {
   TeamsSalesReport: {reportName: string};
   AsmDashboard: undefined;
 
-  ExpenseScreen: {index?: number} | undefined;
+  ExpenseScreen: undefined;
   AddExpenseScreen: {claimId?: string} | undefined;
   AddExpenseItemScreen: undefined;
   ExpenseClaimScreen: {id: string; name: string};
@@ -126,21 +128,34 @@ export type SoAppStackParamList = {
   VisibilityApprovalDetailScreen: {claimId: string; isApprover: boolean};
   StoreDetailScreen: {storeId: string};
   DistributorDetailScreen: {distributorId: string};
-  TeamDetailScreen: {date: string; employee_id: string};
+  // Dashboard dates (and store type) are passed on from screen to screen.
+  TeamDetailScreen: {
+    date: string;
+    employee_id: string;
+    from_date?: string;
+    to_date?: string;
+    store_type?: string;
+  };
   DetailByStoreScreen: {
     store_id: string;
     date: string;
     employee_id: string;
+    from_date?: string;
+    to_date?: string;
   };
   DetailByUserScreen: {
     employee_id: string;
     date: string;
+    from_date?: string;
+    to_date?: string;
+    store_type?: string;
   };
   AllOrdersScreen: {
     date: string;
     employee: string;
     from_date?: string;
     to_date?: string;
+    store_type?: string;
   };
   OrderDetailScreen: {order_id: string};
   DeliveryNoteDetailScreen: {id: string};
@@ -153,18 +168,27 @@ export type SoAppStackParamList = {
   StockManagementScreen: undefined;
   StockManagementFormScreen: {store: string; storeName: string; items?: any[]};
   AddActivityLocationScreen: undefined;
-  ActivityLocationScreen: undefined;
+  /** title: set by the home link; defaults to "Activity Locations". */
+  ActivityLocationScreen: {title?: string} | undefined;
   ActivityCheckInScreen: undefined;
   ExpenseApprovalScreen: {index?: number} | undefined;
   ExpenseApprovalDetailScreen: {claimId: string};
   WeeklyOffScreen: undefined;
   LateCheckinApprovalScreen: undefined;
   LateCheckinRequestScreen: undefined;
+  PjpReopenApprovalScreen: undefined;
+  HolidayWorkApprovalScreen: undefined;
+  HolidayWorkScreen: undefined;
+  LeaveScreen: undefined;
+  DirectCheckInScreen: undefined;
+  ApplyLeaveScreen: {leaveTypes?: string[]} | undefined;
+  LeaveApprovalScreen: undefined;
   CreatePromoterShiftScreen: undefined;
   PromoterShiftsScreen: undefined;
   PromoterDayDetailScreen: {employee?: string; date?: string} | undefined;
   TeamPromotersScreen: undefined;
-  TeamTargetsScreen: undefined;
+  /** show=behind: only promoters under 50% (Home's "Needs a push"). */
+  TeamTargetsScreen: {show?: TeamTargetsShow} | undefined;
   TeamAttendanceScreen: undefined;
   TeamReportsScreen: undefined;
   UserManualScreen: undefined;

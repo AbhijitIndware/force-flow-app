@@ -9,7 +9,7 @@ import {
   Dimensions,
   View,
 } from 'react-native';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useFormik} from 'formik';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {SoAppStackParamList} from '../../../types/Navigation';
@@ -25,11 +25,11 @@ import {
   useGetZoneQuery,
 } from '../../../features/dropdown/dropdown-api';
 import {
-  UPDATE_DISTRIBUTOR_CACHE_KEY,
   useAddDistributorMutation,
   useGetDistributorDetailsQuery,
   useUpdateDistributorMutation,
 } from '../../../features/base/base-api';
+import {useAppSelector} from '../../../store/hook';
 import Toast from 'react-native-toast-message';
 import AddDistributorForm from '../../../components/SO/Partner/Distributor/AddDistributorForm';
 import {
@@ -51,19 +51,28 @@ type Props = {
   route: any;
 };
 
-let initial = {
+// Sub Stockist only. No group (read-only, set by the server) and no SAP code.
+const initial = {
   distributor_name: '',
-  distributor_sap_code: '',
-  distributor_group: '',
+  contact_person: '',
   mobile: '',
   email: '',
+  gst_no: '',
   zone: '',
   state: '',
   city: '',
+  pin_code: '',
+  address: '',
 };
+
+/** The group the app may create, if the groups call fails. */
+const DEFAULT_GROUP = 'Sub Stockist';
 
 const AddDistributorScreen = ({navigation, route}: Props) => {
   const distributorId: string | undefined = route?.params?.distributorId;
+  const userZone = useAppSelector(
+    s => s.persistedReducer.authSlice.employee?.zone,
+  );
   const [loading, setLoading] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
 
@@ -71,7 +80,6 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
     zone: {page: 1, search: ''},
     state: {page: 1, search: ''},
     city: {page: 1, search: ''},
-    distributorGroup: {page: 1, search: ''},
   });
 
   const [stateListData, setStateListData] = useState<
@@ -83,25 +91,28 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
   const [cityListData, setCityListData] = useState<
     {label: string; value: string}[]
   >([]);
-  const [distributorGroupListData, setDistributorGroupListData] = useState<
-    {label: string; value: string}[]
-  >([]);
 
   const [loadingMoreState, setLoadingMoreState] = useState(false);
   const [loadingMoreZone, setLoadingMoreZone] = useState(false);
   const [loadingMoreCity, setLoadingMoreCity] = useState(false);
-  const [loadingMoreDistributorGroup, setLoadingMoreDistributorGroup] =
-    useState(false);
 
   const [addDistributor] = useAddDistributorMutation();
-  const [updateDistributor] = useUpdateDistributorMutation({
-    fixedCacheKey: UPDATE_DISTRIBUTOR_CACHE_KEY,
-  });
+  const [updateDistributor] = useUpdateDistributorMutation();
   const {data: distributorData} = useGetDistributorDetailsQuery(
     distributorId as string,
     {skip: !distributorId},
   );
   const distributor = distributorData?.message?.data;
+
+  // Create: the one group the app may add (today "Sub Stockist"), read-only.
+  // Update: the distributor's own group, read-only.
+  const {data: groupData} = useGetDistributorGroupQuery(
+    {filters: JSON.stringify({made_in_app: 1}), fields: JSON.stringify(['name'])},
+    {skip: !!distributorId},
+  );
+  const groupLabel = distributorId
+    ? distributor?.distributor_group ?? ''
+    : (groupData?.message?.data?.[0] as any)?.name || DEFAULT_GROUP;
 
   const {
     values,
@@ -118,21 +129,17 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
     onSubmit: async (formValues, actions) => {
       try {
         setLoading(true);
+        // Optional fields go out only when filled; the server sets the group.
+        const fields = Object.fromEntries(
+          Object.entries(formValues)
+            .map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])
+            .filter(([, v]) => v !== ''),
+        ) as typeof formValues;
         const res = distributorId
           ? await updateDistributor({
-              data: {
-                name: distributorId,
-                distributor_name: formValues.distributor_name,
-                distributor_sap_code: formValues.distributor_sap_code.trim(),
-                distributor_group: formValues.distributor_group,
-                mobile: formValues.mobile,
-                email: formValues.email,
-                zone: formValues.zone,
-                state: formValues.state,
-                city: formValues.city,
-              },
+              data: {name: distributorId, ...fields},
             }).unwrap()
-          : await addDistributor({data: formValues}).unwrap();
+          : await addDistributor({data: fields}).unwrap();
 
         if (res?.message?.status === 'success') {
           Toast.show({
@@ -141,17 +148,21 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
             position: 'top',
           });
           if (distributorId) {
-            // Changing the SAP code renames the distributor on the server, so
-            // the details screen below still holds an ID that no longer
-            // exists. Return to it with the ID from the reply instead.
-            // popTo (not navigate) replaces that screen rather than stacking
-            // a second details screen above this form.
-            navigation.popTo('DistributorDetailScreen', {
-              distributorId: res.message.distributor_name || distributorId,
-            });
+            // The ID never changes on edit: back to its details screen.
+            navigation.goBack();
           } else {
+            // The reply's distributor_name is the new ID (System Code,
+            // e.g. SUB-00024). The Partners list refreshes through the
+            // 'Distributor' tag.
             actions.resetForm();
-            navigation.navigate('PartnersScreen');
+            const newId = res.message.distributor_name;
+            if (newId) {
+              navigation.replace('DistributorDetailScreen', {
+                distributorId: newId,
+              });
+            } else {
+              navigation.navigate('PartnersScreen');
+            }
           }
         } else {
           Toast.show({
@@ -173,8 +184,12 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
               ? 'Could not update distributor.'
               : 'Internal Server Error',
           ),
-          // Edit failures (403, 404, 422) are not fixed by trying again later.
-          text2: distributorId ? undefined : 'Please try again later.',
+          // 403 / 422 (office only, wrong group) are not fixed by trying
+          // again later: show the server's message as it comes.
+          text2:
+            error?.status === 403 || error?.status === 422
+              ? undefined
+              : 'Please try again later.',
           position: 'top',
         });
         setLoading(false);
@@ -187,16 +202,25 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
       setValues({
         ...initial,
         distributor_name: distributor.distributor_name ?? '',
-        distributor_sap_code: distributor.distributor_sap_code ?? '',
-        distributor_group: distributor.distributor_group ?? '',
+        contact_person: distributor.contact_person ?? '',
         mobile: distributor.mobile ?? '',
         email: distributor.email ?? '',
+        gst_no: distributor.gst_no ?? '',
         zone: distributor.zone ?? '',
         state: distributor.state ?? '',
         city: distributor.city ?? '',
+        pin_code: distributor.pin_code ?? '',
+        address: distributor.address ?? '',
       });
     }
   }, [distributor]);
+
+  // Create: start in the user's own zone.
+  useEffect(() => {
+    if (!distributorId && userZone && !values.zone) {
+      setFieldValue('zone', userZone);
+    }
+  }, [distributorId, userZone]);
 
   const transformToDropdownList = (arr: {name: string}[] = []) =>
     arr.map(item => ({label: item.name, value: item.name}));
@@ -219,13 +243,6 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
     page: String(listConfig.zone.page),
     search: listConfig.zone.search as string,
   });
-
-  const {data: distributorGroupData, isFetching: distributorGroupFetching} =
-    useGetDistributorGroupQuery({
-      page_size: '20',
-      page: String(listConfig.distributorGroup.page),
-      search: listConfig.distributorGroup.search,
-    });
 
   // Runs before the effects below: cached data arrives in the same render as
   // the parent field, and must fill the list after it is cleared, not before.
@@ -298,26 +315,6 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
     }
   }, [cityData]);
 
-  useEffect(() => {
-    if (distributorGroupData?.message?.data) {
-      const newData = transformToDropdownList(
-        distributorGroupData.message.data,
-      );
-      setDistributorGroupListData(prev => {
-        let merged = [];
-        if (
-          listConfig.distributorGroup.search !== '' &&
-          listConfig.distributorGroup.page === 1
-        ) {
-          merged = newData;
-        } else {
-          merged = [...prev, ...newData];
-        }
-        return uniqueByValue(merged);
-      });
-    }
-  }, [distributorGroupData]);
-
   const handleLoadMoreCity = () => {
     if (!cityFetching) {
       setLoadingMoreCity(true);
@@ -361,28 +358,8 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
     }
   };
 
-  const handleLoadMoreDistributorGroup = () => {
-    if (!distributorGroupFetching) {
-      const currentPage = distributorGroupData?.message?.pagination?.page ?? 1;
-      const totalPages =
-        distributorGroupData?.message?.pagination?.total_pages ?? 1;
-
-      if (currentPage >= totalPages) return; // 🚫 No more pages
-
-      setLoadingMoreDistributorGroup(true);
-      setListConfig(prev => ({
-        ...prev,
-        distributorGroup: {
-          page: prev.distributorGroup.page + 1,
-          search: prev.distributorGroup.search,
-        },
-      }));
-      setLoadingMoreDistributorGroup(false);
-    }
-  };
-
   const handleSearchChange = (
-    type: 'zone' | 'state' | 'city' | 'distributorGroup',
+    type: 'zone' | 'state' | 'city',
     text: string,
   ) => {
     // Reset pagination & trigger new search query
@@ -397,7 +374,7 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
   return (
     <SafeAreaView style={[flexCol, {flex: 1, backgroundColor: Colors.lightBg}]}>
       <PageHeader
-        title={distributorId ? 'Update Distributor' : 'Add Distributor'}
+        title={distributorId ? 'Update Distributor' : 'Create Distributor'}
         navigation={() => navigation.goBack()}
       />
       {prefillPending ? (
@@ -413,8 +390,7 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
             setFieldValue,
           }}
           scrollY={scrollY}
-          isEdit={!!distributorId}
-          distributorGroupList={distributorGroupListData}
+          groupLabel={groupLabel}
           zoneList={zoneListData}
           stateList={stateListData}
           cityList={cityListData}
@@ -434,14 +410,6 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
           }
           citySearchText={listConfig.city.search}
           setCitySearchText={(text: string) => handleSearchChange('city', text)}
-          // pagination
-          onLoadMoreDistributorGroup={handleLoadMoreDistributorGroup}
-          loadingMoreDistributorGroup={loadingMoreDistributorGroup}
-          // search
-          distributorGroupSearchText={listConfig.distributorGroup.search}
-          setDistributorGroupSearchText={(text: string) =>
-            handleSearchChange('distributorGroup', text)
-          }
         />
       )}
       <View
@@ -466,7 +434,7 @@ const AddDistributorScreen = ({navigation, route}: Props) => {
             <ActivityIndicator size="small" color={Colors.white} />
           ) : (
             <Text style={styles.submitText}>
-              {distributorId ? 'Update Distributor' : 'Add Distributor'}
+              {distributorId ? 'Update Distributor' : 'Create Distributor'}
             </Text>
           )}
         </TouchableOpacity>

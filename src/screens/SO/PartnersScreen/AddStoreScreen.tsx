@@ -60,10 +60,19 @@ const transformList = (arr: {name: string}[] = []) => {
   return unique.map(i => ({label: i.name, value: i.name}));
 };
 
+// "Sharma Agencies · 109848 (Kolkata, West Bengal)": the SAP code (name)
+// tells apart distributors with the same name. City / state only when set.
+const distributorLabel = (
+  i: Pick<Distributor, 'name' | 'distributor_name' | 'city' | 'state'>,
+) => {
+  const place = [i.city, i.state].filter(v => v && String(v).trim()).join(', ');
+  return `${i.distributor_name || i.name} · ${i.name}${place ? ` (${place})` : ''}`;
+};
+
 const disTransformList = (arr: Distributor[] = []) => {
   const unique = Array.from(new Map(arr.map(i => [i.name, i])).values());
   return unique.map(i => ({
-    label: `${i.distributor_name} (${i.city}, ${i.state}) • ${i.mobile}`,
+    label: distributorLabel(i),
     value: i.name,
   }));
 };
@@ -301,8 +310,8 @@ const AddStoreScreen = ({navigation, route}: Props) => {
       } catch (error: any) {
         Toast.show({
           type: 'error',
+          // Shown as it is, e.g. the office setting that blocks a change.
           text1: getUserFacingError(error, 'Internal Server Error'),
-          text2: 'Please try again later.',
           position: 'top',
         });
         // setLoading(false);
@@ -719,7 +728,7 @@ const AddStoreScreen = ({navigation, route}: Props) => {
   return (
     <SafeAreaView style={[flexCol, {flex: 1, backgroundColor: Colors.lightBg}]}>
       <PageHeader
-        title={storeId ? 'Edit Store' : 'Add Store'}
+        title={storeId ? 'Update Store' : 'Create Store'}
         navigation={() => navigation.goBack()}
       />
 
@@ -741,6 +750,22 @@ const AddStoreScreen = ({navigation, route}: Props) => {
           />
           <AddStoreForm
             isEdit={!!storeId}
+            // Missing or true: can be changed, as before.
+            distributorLocked={
+              !!storeId &&
+              (storeData?.message?.data?.can_change_distributor === false ||
+                storeData?.message?.data?.can_change_distributor === 0)
+            }
+            distributorLabel={
+              storeData?.message?.data?.distributor
+                ? [
+                    storeData.message.data.distributor_name,
+                    storeData.message.data.distributor,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : undefined
+            }
             values={values}
             errors={errors}
             touched={touched}
@@ -828,7 +853,7 @@ const AddStoreScreen = ({navigation, route}: Props) => {
                 <ActivityIndicator size="small" color={Colors.white} />
               ) : (
                 <Text style={styles.submitText}>
-                  {storeId ? 'Update Store' : 'Add Store'}
+                  {storeId ? 'Update Store' : 'Create Store'}
                 </Text>
               )}
             </TouchableOpacity>

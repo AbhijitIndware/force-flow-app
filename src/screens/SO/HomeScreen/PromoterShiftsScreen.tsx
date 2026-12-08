@@ -40,6 +40,7 @@ import {
 import { getUserFacingError, getSafeServerMessage } from '../../../utils/errorMessage';
 import { imageBaseUrl } from '../../../features/apiBaseUrl';
 import { useIsTeamLeader } from '../../../utils/roles';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -746,7 +747,7 @@ const PromoterShiftsScreen = ({ navigation }: Props) => {
                 );
               }}
               ListEmptyComponent={
-                <Text style={styles.modalEmptyText}>No promoters found</Text>
+                <EmptyState compact message="No promoters found" />
               }
             />
           </View>

@@ -38,6 +38,9 @@ import {
   CollectionResponse,
   BulkClaimActionPayload,
   BulkClaimActionData,
+  RowBillPayload,
+  RemoveRowBillPayload,
+  RowBillResponse,
 } from '../../types/tadaType';
 import { baseQueryForTadaWithAuthGuard } from '../utility';
 
@@ -45,6 +48,13 @@ import { baseQueryForTadaWithAuthGuard } from '../utility';
 
 const EXPENSE_BASE =
   '/method/salesforce_management.mobile_app_apis.expense_apis.expense_api';
+// Pull a submitted claim back to Draft while it waits for the manager.
+// Lives in the salesforce_automation app on the server, not salesforce_management.
+const EXPENSE_RECALL_BASE =
+  '/method/salesforce_automation.mobile_app_apis.expense_apis.expense_recall';
+// Add / remove bills on a Draft row. Lives in salesforce_automation.
+const EXPENSE_BILL_BASE =
+  '/method/salesforce_automation.mobile_app_apis.expense_apis.expense_api';
 const VISIBILITY_BASE =
   '/method/salesforce_management.mobile_app_apis.visibility_claim.visibility_claim_api';
 const SOFTSENS_BASE = '/method/softsens.api';
@@ -122,11 +132,39 @@ export const tadaApiV2 = createApi({
         row_id: string;
         sanctioned_amount: number;
         file_url?: string;
+        /** Every bill on the row, first first */
+        file_urls?: string[];
       }>,
       AddExpenseRowPayload
     >({
       query: body => ({
         url: `${EXPENSE_BASE}.add_expense_row`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Expense'],
+    }),
+
+    // 3b. Attach more bills to a row of a Draft claim (re-prices the row)
+    addRowBill: builder.mutation<TadaApiResponse<RowBillResponse>, RowBillPayload>(
+      {
+        query: body => ({
+          url: `${EXPENSE_BILL_BASE}.add_row_bill`,
+          method: 'POST',
+          body,
+        }),
+        invalidatesTags: ['Expense'],
+      },
+    ),
+
+    // 3c. Remove one bill from a row of a Draft claim. The server refuses to
+    // remove the last bill of a rail / bus / cab / local row.
+    removeRowBill: builder.mutation<
+      TadaApiResponse<RowBillResponse>,
+      RemoveRowBillPayload
+    >({
+      query: body => ({
+        url: `${EXPENSE_BILL_BASE}.remove_row_bill`,
         method: 'POST',
         body,
       }),
@@ -168,6 +206,22 @@ export const tadaApiV2 = createApi({
     >({
       query: body => ({
         url: `${EXPENSE_BASE}.revise_expense_claim`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Expense', 'Approval'],
+    }),
+
+    // 6b. Recall Expense Claim (Pending Approval → Draft, own claim only)
+    // Allowed only while workflow_state is "Pending Approval". Not a revision:
+    // the revision limit applies to rejected claims only. When the manager has
+    // already acted, success is false and message says why.
+    recallExpenseClaim: builder.mutation<
+      { message: { success: boolean; message?: string } },
+      { claim_id: string }
+    >({
+      query: body => ({
+        url: `${EXPENSE_RECALL_BASE}.recall_expense_claim`,
         method: 'POST',
         body,
       }),
@@ -530,9 +584,12 @@ export const {
   useGetMyExpenseClaimsQuery,
   useCreateExpenseDraftMutation,
   useAddExpenseRowMutation,
+  useAddRowBillMutation,
+  useRemoveRowBillMutation,
   useDeleteExpenseRowMutation,
   useSubmitExpenseClaimMutation,
   useReviseExpenseClaimMutation,
+  useRecallExpenseClaimMutation,
 
   // Phase 2 – Manager Approvals
   useGetPendingApprovalsQuery,

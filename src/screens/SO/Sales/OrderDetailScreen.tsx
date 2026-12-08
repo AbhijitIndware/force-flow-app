@@ -26,11 +26,17 @@ import {
 } from 'lucide-react-native';
 import { useGetAsmOrderDetailQuery } from '../../../features/base/base-api';
 import { SoAppStackParamList } from '../../../types/Navigation';
+import { formatINR } from '../../../utils/utils';
+import moment from 'moment';
+
+/** "2026-09-02" → "02 Sep 2026". */
+const fmtDate = (d?: string | null) => {
+    const m = moment(d, 'YYYY-MM-DD', true);
+    return m.isValid() ? m.format('DD MMM YYYY') : d ?? '';
+};
 
 type Props = NativeStackScreenProps<SoAppStackParamList, 'OrderDetailScreen'>;
 
-const fmt = (n: number) =>
-    '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 0 });
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
@@ -128,7 +134,7 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                     {/* ── Summary strip ── */}
                     <View style={styles.summaryStrip}>
                         <View style={styles.summaryItem}>
-                            <Text style={styles.summaryValue}>{fmt(grandTotal)}</Text>
+                            <Text style={styles.summaryValue}>{formatINR(grandTotal, { fixed2: true })}</Text>
                             <Text style={styles.summaryLabel}>Order value</Text>
                         </View>
                         <View style={styles.summaryDivider} />
@@ -149,8 +155,8 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                         <InfoRow icon={User} label="Distributor" value={detail.order.distributor_name} />
                         <InfoRow icon={Store} label="Store" value={detail.order.store} />
                         <InfoRow icon={User} label="Salesperson" value={detail.order.salesperson} />
-                        <InfoRow icon={Clock} label="Order date" value={detail.order.date} />
-                        <InfoRow icon={Truck} label="Delivery date" value={detail.order.delivery_date} />
+                        <InfoRow icon={Clock} label="Order date" value={fmtDate(detail.order.date)} />
+                        <InfoRow icon={Truck} label="Delivery date" value={fmtDate(detail.order.delivery_date)} />
                         {/* <InfoRow icon={CreditCard} label="Payment" value={detail.order.billing_status} /> */}
                         {detail.order.po_no && (
                             <InfoRow icon={Hash} label="PO No." value={detail.order.po_no} />
@@ -181,16 +187,22 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                                                 {item.item_name}
                                             </Text>
                                         </View>
-                                        <Text style={styles.itemAmount}>{fmt(item.amount)}</Text>
+                                        <Text style={styles.itemAmount}>{formatINR(item.amount, { fixed2: true })}</Text>
                                     </View>
 
                                     {/* Item Body: Code and Metrics (Qty, Rate) */}
                                     <View style={styles.itemBody}>
-                                        <View style={styles.itemCodeWrap}>
-                                            <Text style={styles.itemCodeText} numberOfLines={1}>
-                                                {item.item_code}
-                                            </Text>
-                                        </View>
+                                        {/* The name is the line title; the code only when it differs. */}
+                                        {!!item.item_code &&
+                                        item.item_code.trim() !== (item.item_name ?? '').trim() ? (
+                                            <View style={styles.itemCodeWrap}>
+                                                <Text style={styles.itemCodeText} numberOfLines={1}>
+                                                    {item.item_code}
+                                                </Text>
+                                            </View>
+                                        ) : (
+                                            <View />
+                                        )}
 
                                         <View style={styles.itemMetrics}>
                                             <View style={styles.metricItem}>
@@ -202,7 +214,7 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                                             <View style={styles.metricDivider} />
                                             <View style={styles.metricItem}>
                                                 <Text style={styles.metricLabel}>Rate</Text>
-                                                <Text style={styles.metricValue}>{fmt(item.rate)}</Text>
+                                                <Text style={styles.metricValue}>{formatINR(item.rate, { fixed2: true })}</Text>
                                             </View>
                                         </View>
                                     </View>
@@ -229,7 +241,7 @@ export const OrderDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                                     <Text style={styles.totalLabel}>Grand total</Text>
                                     {/* <Text style={styles.totalSubtext}>Inc. of all taxes & charges</Text> */}
                                 </View>
-                                <Text style={styles.totalValue}>{fmt(detail.order.grand_total)}</Text>
+                                <Text style={styles.totalValue}>{formatINR(detail.order.grand_total, { fixed2: true })}</Text>
                             </View>
                         </View>
                     </View>

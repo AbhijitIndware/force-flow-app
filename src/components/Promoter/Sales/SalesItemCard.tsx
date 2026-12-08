@@ -7,7 +7,7 @@ import Toast from 'react-native-toast-message';
 import {Colors} from '../../../utils/colors';
 import {Fonts} from '../../../constants';
 import {Size} from '../../../utils/fontSize';
-import {soStatusColors} from '../../../utils/utils';
+import {soStatusColors, formatINR} from '../../../utils/utils';
 import {imageBaseUrl} from '../../../features/apiBaseUrl';
 import {
   useSubmitSalesOrderMutation,
@@ -202,7 +202,7 @@ const SalesItemCard: React.FC<Props> = ({
           <View style={{flex: 1}}>
             <Text style={styles.contentText}>Store: {storeName}</Text>
             <Text style={styles.contentText}>Distributor: {distributor}</Text>
-            <Text style={styles.amountText}>PO Amount: ₹{amount}</Text>
+            <Text style={styles.amountText}>PO Amount: {formatINR(amount)}</Text>
           </View>
         </TouchableOpacity>
       </View>

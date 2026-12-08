@@ -2,22 +2,27 @@ import {
   ActivityIndicator,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Colors } from '../../../utils/colors';
-import React, { useState } from 'react';
+import React from 'react';
 import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
-import { Funnel, Search } from 'lucide-react-native';
-import FilterModal from '../../../components/ui/filterModal';
-import { windowHeight } from '../../../utils/utils';
+import { windowHeight, formatINR} from '../../../utils/utils';
 import { EmployeeData } from '../../../types/baseType';
+import SalesSummaryCards from '../../../components/SO/Sales/SalesSummaryCards';
+import DateRangeBar from '../../../components/SO/Sales/DateRangeBar';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type Props = {
   navigation: any;
   data: EmployeeData[];
   isLoading: boolean;
+  /** Dates of the list, e.g. "1 Dec – 2 Dec 2026". */
+  periodLabel: string;
+  fromDate: string;
+  toDate: string;
+  onChangeDates: (from: string, to: string) => void;
 };
 
 // ── Initials helper ───────────────────────────────────────────────────────────
@@ -86,7 +91,7 @@ const SaleCard = ({ item, index }: { item: EmployeeData; index: number }) => {
         <View style={styles.stat}>
           <Text style={styles.statLabel}>Amount</Text>
           <Text style={[styles.statValue, styles.greenText]}>
-            ₹{item?.total_value ?? 0}
+            {formatINR(item?.total_value ?? 0)}
           </Text>
         </View>
       </View>
@@ -95,43 +100,33 @@ const SaleCard = ({ item, index }: { item: EmployeeData; index: number }) => {
 };
 
 // ── Main screen ───────────────────────────────────────────────────────────────
-const RecentSaleScreen = ({ navigation, data, isLoading }: Props) => {
-  const [isModalVisible, setModalVisible] = useState(false);
-
+const RecentSaleScreen = ({
+  data,
+  isLoading,
+  periodLabel,
+  fromDate,
+  toDate,
+  onChangeDates,
+}: Props) => {
+  // The person's own orders: count and total of the rows listed below.
+  const orders = data.reduce((n, r) => n + (Number(r.total_orders) || 0), 0);
+  const value = data.reduce((n, r) => n + (Number(r.total_value) || 0), 0);
   return (
     <View style={styles.root}>
-      {/* ── Header bar ── */}
-      <View style={styles.headerBar}>
-        <Text style={styles.headerTitle}></Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.iconBtn}>
-            <Search size={16} color={Colors.darkButton} strokeWidth={1.8} />
-          </TouchableOpacity>
-          <FilterModal
-            visible={isModalVisible}
-            onClose={() => setModalVisible(false)}
-            onApply={() => setModalVisible(false)}>
-            <Text onPress={() => { }} style={{ paddingVertical: 10 }}>
-              All
-            </Text>
-          </FilterModal>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={() => setModalVisible(true)}>
-            <Funnel size={16} color={Colors.darkButton} strokeWidth={1.8} />
-          </TouchableOpacity>
-        </View>
-      </View>
-
+      <DateRangeBar from={fromDate} to={toDate} onChange={onChangeDates} />
+      <SalesSummaryCards
+        orders={orders}
+        value={value}
+        isLoading={isLoading}
+        caption={`Your own orders · ${periodLabel}`}
+      />
       {/* ── Content ── */}
       {isLoading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={Colors.orange} />
         </View>
       ) : data.length === 0 ? (
-        <View style={styles.centered}>
-          <Text style={styles.emptyText}>No recent sales found</Text>
-        </View>
+        <EmptyState message="You have no orders of your own in this period" />
       ) : (
         <View style={{ paddingBottom: 30, paddingTop: 4 }}>
           {data.map((item, index) => (
@@ -156,37 +151,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 10,
     marginBottom: 20,
-  },
-
-  // ── Header ──
-  headerBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 0,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#E2E4E9',
-    marginBottom: 8,
-  },
-  headerTitle: {
-    fontFamily: Fonts.semiBold,
-    fontSize: Size.xsmd,
-    color: Colors.darkButton,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
-  },
-  iconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: Colors.white,
-    borderWidth: 0.5,
-    borderColor: '#E2E4E9',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 
   // ── Card ──

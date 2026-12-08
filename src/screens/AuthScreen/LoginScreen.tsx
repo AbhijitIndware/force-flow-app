@@ -158,6 +158,7 @@ const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
             }
           }
         } catch (error: any) {
+          console.log('🚀 ~ LoginScreen ~ error:', error);
           if (isLockedOutPayload(error?.data)) {
             const secs = getRetryAfterSeconds(error) ?? 300;
             const reason =
@@ -411,11 +412,14 @@ const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
               color={Colors.orange}
             />
           </TouchableOpacity>
-          <Image
-            source={require('../../assets/images/brand.png')}
-            resizeMode="contain"
-            style={styles.footerLogoImage}
-          />
+          <View style={styles.poweredRow}>
+            <Text style={styles.poweredText}>Powered by</Text>
+            <Image
+              source={require('../../assets/images/brand.png')}
+              resizeMode="contain"
+              style={styles.footerLogoImage}
+            />
+          </View>
           <Text
             style={{
               fontFamily: Fonts.regular,
@@ -476,6 +480,18 @@ const styles = StyleSheet.create({
   footerLogoImage: {
     width: width * 0.3,
     height: 40,
+  },
+  // "Powered by [logo]" on one line, centred together.
+  poweredRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  poweredText: {
+    fontFamily: Fonts.regular,
+    fontSize: 11,
+    color: '#8a8a8a',
   },
   manualLink: {
     flexDirection: 'row',

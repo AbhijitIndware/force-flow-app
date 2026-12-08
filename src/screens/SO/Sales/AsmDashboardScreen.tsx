@@ -46,14 +46,35 @@ import {
 } from '../../../utils/errorMessage';
 import { useAppSelector } from '../../../store/hook';
 import AsmStoreTypeComponent from '../../../components/SO/Sales/AsmStoreTypeComponent';
+import {formatINR, formatINRShort} from '../../../utils/utils';
 
 const { width } = Dimensions.get('window');
 
 const DURATION_OPTIONS = [
-  { label: 'Last week', value: 'A' },
-  { label: 'Last month', value: 'B' },
-  { label: 'Last three months', value: 'C' },
+  { label: 'Last 7 days', value: 'LAST_7' },
+  { label: 'This month', value: 'THIS_MONTH' },
+  { label: 'Last month', value: 'LAST_MONTH' },
+  { label: 'Last 3 months', value: 'LAST_3_MONTHS' },
 ];
+
+/** First and last day of a date button. */
+const presetRange = (value: string): [Date, Date] => {
+  const today = moment();
+  switch (value) {
+    case 'LAST_7':
+      return [today.clone().subtract(6, 'days').toDate(), today.toDate()];
+    case 'THIS_MONTH':
+      return [today.clone().startOf('month').toDate(), today.toDate()];
+    case 'LAST_MONTH': {
+      const prev = today.clone().subtract(1, 'month');
+      return [prev.clone().startOf('month').toDate(), prev.clone().endOf('month').toDate()];
+    }
+    case 'LAST_3_MONTHS':
+      return [today.clone().subtract(3, 'months').toDate(), today.toDate()];
+    default:
+      return [today.toDate(), today.toDate()];
+  }
+};
 
 // ─── Palette ─────────────────────────────────────────────────────────────────
 const C = {
@@ -130,7 +151,11 @@ export interface AsmKeyMetrics {
   orders_delivered: number;
   delivery_rate: number;
   store_created_success: number;
-  store_created: number
+  store_created: number;
+  /** Orders waiting for approval. */
+  draft_orders?: number;
+  /** Visits to stores not in the plan. */
+  outlets_unplanned?: number;
 }
 
 export interface AsmStorePlanning {
@@ -139,6 +164,7 @@ export interface AsmStorePlanning {
   completed: number;
   pending: number;
   completion_rate: number;
+  unplanned?: number;
 }
 
 export interface AsmBusinessGenerated {
@@ -170,14 +196,17 @@ export interface AsmTeamMember {
   employee_id: string;
   employee_name: string;
   initials: string;
-  role: 'SO' | 'ISR';
+  role: 'SO' | 'ISR' | 'ASM' | 'RSM' | string;
   designation: string;
   reports_to: string;
-  attendance_status: 'Present' | 'Absent';
+  /** Present, Absent, On Leave, Off, Half Day, Work From Home. */
+  attendance_status: string;
+  /** One date: the time. Two dates: "21 of 25 days". */
   check_in_time: string | null;
   check_out_time: string | null;
   outlets_planned: number;
   outlets_visited: number;
+  outlets_unplanned?: number;
   outlets_completed: number;
   outlets_pending: number;
   completion_rate: number;
@@ -208,9 +237,32 @@ export interface AsmDashboardResponse {
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-const fmt = (n?: number): string => {
-  if (n === undefined || n === null) return '₹0';
-  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+/** The dates chosen on the dashboard. */
+interface Period {
+  isRange: boolean;
+  /** One date, and it is today. */
+  isToday: boolean;
+}
+
+/**
+ * Label and colour for an attendance status. Absent on today's date is shown
+ * as "Not checked in" (it may be early in the morning).
+ */
+const statusLook = (
+  status: string | undefined,
+  period: Period,
+): { label: string; color: string; bg: string; ok: boolean } => {
+  const s = status || 'Absent';
+  if (s === 'Present' || s === 'Half Day' || s === 'Work From Home') {
+    return { label: s, color: C.green, bg: C.greenSoft, ok: true };
+  }
+  if (s === 'Absent') {
+    return period.isToday
+      ? { label: 'Not checked in', color: C.textMuted, bg: '#F2F2F2', ok: false }
+      : { label: 'Absent', color: C.red, bg: C.redSoft, ok: false };
+  }
+  // On Leave, Off and anything else
+  return { label: s, color: C.textMuted, bg: '#F2F2F2', ok: false };
 };
 
 const getInitials = (name: string): string =>
@@ -225,6 +277,8 @@ const getInitials = (name: string): string =>
 interface AvatarBadgeProps {
   initials: string;
   present: boolean;
+  /** Colour when not present (red for absent, grey for leave / off). */
+  color?: string;
   size?: number;
 }
 interface StatPillProps {
@@ -269,6 +323,7 @@ interface DateSelectorBarProps {
 const AvatarBadge: React.FC<AvatarBadgeProps> = ({
   initials,
   present,
+  color = C.red,
   size = 38,
 }) => (
   <View
@@ -276,15 +331,15 @@ const AvatarBadge: React.FC<AvatarBadgeProps> = ({
       width: size,
       height: size,
       borderRadius: size / 2,
-      backgroundColor: present ? C.accentSoft : C.redSoft,
+      backgroundColor: present ? C.accentSoft : `${color}18`,
       borderWidth: 1.5,
-      borderColor: present ? C.accent : C.red,
+      borderColor: present ? C.accent : color,
       justifyContent: 'center',
       alignItems: 'center',
     }}>
     <Text
       style={{
-        color: present ? C.amber : C.red,
+        color: present ? C.amber : color,
         fontSize: 12,
         fontWeight: '800',
         letterSpacing: 0.5,
@@ -403,13 +458,16 @@ const DateSelectorBar: React.FC<DateSelectorBarProps> = ({
 interface DashboardHeaderProps {
   formattedDate: string;
   overview: AsmOverview;
-  company_emp_id: string
+  company_emp_id: string;
+  period: Period;
 }
 const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   formattedDate,
   overview,
-  company_emp_id
+  company_emp_id,
+  period,
 }) => {
+  const look = statusLook(overview.attendance_status, period);
   return (
     <View style={styles.header}>
       <View style={styles.headerAccentBar} />
@@ -421,36 +479,23 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           </Text>
           <View style={styles.headerMeta}>
             <Text style={styles.headerDesig}>{overview.designation}</Text>
-            <View
-              style={[
-                styles.attendanceBadge,
-                {
-                  backgroundColor:
-                    overview.attendance_status === 'Present'
-                      ? C.greenSoft
-                      : C.redSoft,
-                  borderColor:
-                    overview.attendance_status === 'Present'
-                      ? `${C.green}30`
-                      : `${C.red}30`,
-                },
-              ]}>
-              <Text
+            {/* Two dates: no one-day badge, only "Present · x of y days". */}
+            {!period.isRange && (
+              <View
                 style={[
-                  styles.attendanceBadgeText,
-                  {
-                    color:
-                      overview.attendance_status === 'Present'
-                        ? C.green
-                        : C.red,
-                  },
+                  styles.attendanceBadge,
+                  { backgroundColor: look.bg, borderColor: `${look.color}30` },
                 ]}>
-                {overview.attendance_status}
-              </Text>
-            </View>
+                <Text style={[styles.attendanceBadgeText, { color: look.color }]}>
+                  {look.label}
+                </Text>
+              </View>
+            )}
             {overview.check_in_time && (
               <Text style={styles.checkInText}>
-                In: {overview.check_in_time}
+                {period.isRange
+                  ? `Present · ${overview.check_in_time}`
+                  : `In: ${overview.check_in_time}`}
               </Text>
             )}
           </View>
@@ -478,7 +523,14 @@ const KpiCard: React.FC<KpiCardProps> = ({
     <View style={[styles.kpiIconWrap, { backgroundColor: bgColor }]}>
       <Icon size={18} color={color} strokeWidth={2} />
     </View>
-    <Text style={[styles.kpiValue, { color }]}>{value}</Text>
+    <Text
+      style={[styles.kpiValue, { color }]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      // ₹10,00,00,000.99 still fits a half-width card on a small phone
+      minimumFontScale={0.5}>
+      {value}
+    </Text>
     <Text style={styles.kpiLabel}>{label}</Text>
     {sub != null && <Text style={styles.kpiSub}>{sub}</Text>}
   </View>
@@ -487,14 +539,15 @@ const KpiCard: React.FC<KpiCardProps> = ({
 interface KpiGridProps {
   metrics: AsmKeyMetrics;
   subtitle: string;
+  isRange: boolean;
 }
-const KpiGrid: React.FC<KpiGridProps> = ({ metrics: m, subtitle }) => (
+const KpiGrid: React.FC<KpiGridProps> = ({ metrics: m, subtitle, isRange }) => (
   <View>
     <SectionHeader icon={BarChart2} title={subtitle} accent={C.amber} />
     <View style={styles.kpiRow}>
       <KpiCard
         icon={Users}
-        label="Team Present"
+        label={isRange ? 'Team Present (average)' : 'Team Present'}
         value={`${m.team_present}/${m.team_size}`}
         sub={`${m.attendance_rate}% rate`}
         color={C.amber}
@@ -503,8 +556,11 @@ const KpiGrid: React.FC<KpiGridProps> = ({ metrics: m, subtitle }) => (
       <KpiCard
         icon={MapPin}
         label="Outlets Visited"
-        value={`${m.outlets_visited}`}
-        sub={`${m.visit_rate}% of ${m.outlets_planned} planned`}
+        // Every visit: planned stores visited plus unplanned visits.
+        value={`${(m.outlets_visited ?? 0) + (m.outlets_unplanned ?? 0)}`}
+        sub={`${m.outlets_visited ?? 0} of ${m.outlets_planned ?? 0} planned · ${
+          m.outlets_unplanned ?? 0
+        } unplanned`}
         color={C.green}
         bgColor={C.greenSoft}
       />
@@ -512,15 +568,14 @@ const KpiGrid: React.FC<KpiGridProps> = ({ metrics: m, subtitle }) => (
         icon={ShoppingCart}
         label="Orders"
         value={m.orders_today}
-        sub={`${m.outlets_pending} pending`}
+        sub={`${m.draft_orders ?? 0} waiting for approval`}
         color={C.accent}
         bgColor={C.accentSoft}
       />
       <KpiCard
         icon={IndianRupee}
         label="Order Value"
-        value={`₹${m.order_value}`}
-        sub={`${m.orders_delivered} delivered`}
+        value={formatINR(m.order_value)}
         color={C.purple}
         bgColor={C.purpleSoft}
       />
@@ -528,7 +583,7 @@ const KpiGrid: React.FC<KpiGridProps> = ({ metrics: m, subtitle }) => (
         icon={Building2}
         label="Store Created"
         value={`${m.store_created}`}
-        sub={`${m.store_created} Successfully`}
+        sub={`${m.store_created_success ?? 0} Successfully`}
         color={C.purple}
         bgColor={C.purpleSoft}
       />
@@ -540,7 +595,9 @@ const KpiGrid: React.FC<KpiGridProps> = ({ metrics: m, subtitle }) => (
 interface StorePlanningProps {
   planning: AsmStorePlanning;
 }
-const StorePlanning: React.FC<StorePlanningProps> = ({ planning: p }) => (
+const StorePlanning: React.FC<StorePlanningProps> = ({ planning: p }) => {
+  const visitedRate = p.planned > 0 ? (p.visited / p.planned) * 100 : 0;
+  return (
   <View style={styles.planCard}>
     <SectionHeader icon={Store} title="Store Planning" accent={C.green} />
     <View style={styles.planRow}>
@@ -551,17 +608,17 @@ const StorePlanning: React.FC<StorePlanningProps> = ({ planning: p }) => (
         bgColor="#F2F2F2"
       />
       <StatPill
-        label="Visited"
+        label="Planned visited"
         value={p.visited}
         color={C.purple}
         bgColor={C.purpleSoft}
       />
-      {/* <StatPill
-        label="Completed"
-        value={p.completed}
-        color={C.green}
-        bgColor={C.greenSoft}
-      /> */}
+      <StatPill
+        label="Unplanned"
+        value={p.unplanned ?? 0}
+        color={C.amber}
+        bgColor={C.amberSoft}
+      />
       <StatPill
         label="Pending"
         value={p.pending}
@@ -571,25 +628,27 @@ const StorePlanning: React.FC<StorePlanningProps> = ({ planning: p }) => (
     </View>
     <View style={{ marginTop: 14 }}>
       <View style={styles.planLabelRow}>
-        <Text style={styles.planLabel}>Completion Rate</Text>
+        <Text style={styles.planLabel}>Planned stores visited</Text>
         <Text style={[styles.planLabel, { color: C.green, fontWeight: '700' }]}>
-          {(p.completion_rate ?? 0).toFixed(0)}%
+          {visitedRate.toFixed(0)}%
         </Text>
       </View>
-      <ProgressBar value={p.completion_rate ?? 0} color={C.green} />
+      <ProgressBar value={visitedRate} color={C.green} />
     </View>
   </View>
-);
+  );
+};
 
 // ─── Business Summary ─────────────────────────────────────────────────────────
 interface BusinessSummaryProps {
   business: AsmBusinessGenerated;
   navigation: any;
   date: string;
-  from_date: string;  // ← add
+  from_date: string;
   to_date: string;
+  store_type?: string;
 }
-const BusinessSummary: React.FC<BusinessSummaryProps> = ({ business: b, navigation, date, from_date, to_date }) => {
+const BusinessSummary: React.FC<BusinessSummaryProps> = ({ business: b, navigation, date, from_date, to_date, store_type }) => {
   const employee = useAppSelector(
     state => state?.persistedReducer?.authSlice?.employee,
   );
@@ -598,8 +657,9 @@ const BusinessSummary: React.FC<BusinessSummaryProps> = ({ business: b, navigati
       navigation.navigate('AllOrdersScreen', {
         date,
         employee: employee?.id,
-        from_date,   // ← pass
-        to_date,     // ← pass
+        from_date,
+        to_date,
+        ...(store_type ? { store_type } : {}),
       })
     }
       style={styles.bizCard}>
@@ -609,21 +669,36 @@ const BusinessSummary: React.FC<BusinessSummaryProps> = ({ business: b, navigati
         accent={C.accent}
       />
       <View style={styles.bizGrid}>
-        <View style={styles.bizItem}>
-          <Text style={[styles.bizVal, { color: C.amber }]}>{b.total_orders}</Text>
+        <View style={[styles.bizItem, { flex: 0.8 }]}>
+          <Text
+            style={[styles.bizVal, { color: C.amber }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}>
+            {b.total_orders}
+          </Text>
           <Text style={styles.bizLabel}>Total Orders</Text>
         </View>
         <View style={styles.bizDivider} />
-        <View style={styles.bizItem}>
-          <Text style={[styles.bizVal, { color: C.green }]}>
-            {fmt(b.order_value)}
+        <View style={[styles.bizItem, { flex: 1.4 }]}>
+          <Text
+            style={[styles.bizVal, { color: C.green }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}>
+            {/* No paise here, so it fits on one line */}
+            {formatINR(Math.round(Number(b.order_value) || 0))}
           </Text>
           <Text style={styles.bizLabel}>Order Value</Text>
         </View>
         <View style={styles.bizDivider} />
-        <View style={styles.bizItem}>
-          <Text style={[styles.bizVal, { color: C.purple }]}>
-            {fmt(b.avg_order_value)}
+        <View style={[styles.bizItem, { flex: 1 }]}>
+          <Text
+            style={[styles.bizVal, { color: C.purple }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}>
+            {formatINR(b.avg_order_value)}
           </Text>
           <Text style={styles.bizLabel}>Avg Order</Text>
         </View>
@@ -699,7 +774,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({ order, index, navigation }
         <Text style={styles.orderStore} numberOfLines={1}>
           {order.store}
         </Text>
-        <Text style={styles.orderValue}>{fmt(order.order_value)}</Text>
+        <Text style={styles.orderValue}>{formatINR(order.order_value)}</Text>
       </View>
     </View>
   </TouchableOpacity>
@@ -709,13 +784,15 @@ interface OrdersSectionProps {
   orders: AsmOrderStatus[];
   navigation: any;
   date: string;
-  from_date: string;  // ← add
-  to_date: string;    // ← add
+  from_date: string;
+  to_date: string;
+  store_type?: string;
   subtitle: string;
+  /** Orders waiting for approval (business_generated.draft_orders). */
+  draftOrders?: number;
 }
 
-// OrdersSection.tsx
-const OrdersSection: React.FC<OrdersSectionProps> = ({ orders, date, from_date, to_date, navigation, subtitle }) => {
+const OrdersSection: React.FC<OrdersSectionProps> = ({ orders, date, from_date, to_date, store_type, navigation, subtitle, draftOrders = 0 }) => {
   const preview = orders.slice(0, 3);
   const employee = useAppSelector(
     state => state?.persistedReducer?.authSlice?.employee,
@@ -725,7 +802,7 @@ const OrdersSection: React.FC<OrdersSectionProps> = ({ orders, date, from_date, 
     <View>
       <SectionHeader icon={ShoppingCart} title={subtitle} accent={C.purple} />
       {orders.length === 0 ? (
-        <Text style={styles.emptyText}>No orders today</Text>
+        <Text style={styles.emptyText}>No orders in this period</Text>
       ) : (
         <>
           {preview.map((order, i) => (
@@ -738,12 +815,14 @@ const OrdersSection: React.FC<OrdersSectionProps> = ({ orders, date, from_date, 
                 navigation.navigate('AllOrdersScreen', {
                   date,
                   employee: employee?.id,
-                  from_date,   // ← pass
-                  to_date,     // ← pass
+                  from_date,
+                  to_date,
+                  ...(store_type ? { store_type } : {}),
                 })
               }>
               <Text style={styles.viewAllText}>
                 View all {orders.length} orders
+                {draftOrders > 0 ? ` (${draftOrders} waiting for approval)` : ''}
               </Text>
               <ChevronRight size={14} color={C.textMuted} />
             </TouchableOpacity>
@@ -756,17 +835,19 @@ const OrdersSection: React.FC<OrdersSectionProps> = ({ orders, date, from_date, 
 
 interface TeamMemberCardProps {
   member: AsmTeamMember;
-  onPress: () => void; // ← new prop
+  onPress: () => void;
+  period: Period;
 }
 
-const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onPress }) => {
+const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onPress, period }) => {
   const present = member.attendance_status === 'Present';
+  const look = statusLook(member.attendance_status, period);
   const initials = member.initials || getInitials(member.employee_name);
   return (
     <TouchableOpacity activeOpacity={0.75} onPress={onPress}>
       <View style={styles.teamCard}>
         <View style={styles.teamCardLeft}>
-          <AvatarBadge initials={initials} present={present} />
+          <AvatarBadge initials={initials} present={present} color={look.color} />
           <View style={{ marginLeft: 10, flex: 1 }}>
             <View style={styles.teamNameRow}>
               <Text style={styles.teamName} numberOfLines={1}>
@@ -794,13 +875,19 @@ const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onPress }) => {
                 <>
                   <UserCheck size={11} color={C.green} strokeWidth={2} />
                   <Text style={[styles.teamStatus, { color: C.green }]}>
-                    In · {member.check_in_time}
+                    {period.isRange ? 'Present' : 'In'} · {member.check_in_time}
                   </Text>
                 </>
               ) : (
                 <>
-                  <UserX size={11} color={C.red} strokeWidth={2} />
-                  <Text style={[styles.teamStatus, { color: C.red }]}>Absent</Text>
+                  {look.ok ? (
+                    <UserCheck size={11} color={look.color} strokeWidth={2} />
+                  ) : (
+                    <UserX size={11} color={look.color} strokeWidth={2} />
+                  )}
+                  <Text style={[styles.teamStatus, { color: look.color }]}>
+                    {look.label}
+                  </Text>
                 </>
               )}
             </View>
@@ -809,7 +896,7 @@ const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onPress }) => {
         <View style={styles.teamStats}>
           <View style={styles.teamStatCol}>
             <Text style={[styles.teamStatVal, { color: C.purple }]}>
-              {member.outlets_visited}
+              {(member.outlets_visited ?? 0) + (member.outlets_unplanned ?? 0)}
             </Text>
             <Text style={styles.teamStatLabel}>Visited</Text>
           </View>
@@ -823,9 +910,7 @@ const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onPress }) => {
           <View style={styles.teamStatDivider} />
           <View style={styles.teamStatCol}>
             <Text style={[styles.teamStatVal, { color: C.green }]}>
-              {member.order_value > 0
-                ? `₹${(member.order_value / 1000).toFixed(1)}K`
-                : '—'}
+              {formatINRShort(member.order_value)}
             </Text>
             <Text style={styles.teamStatLabel}>Value</Text>
           </View>
@@ -839,8 +924,12 @@ interface TeamSectionProps {
   team: AsmTeamMember[];
   metrics: AsmKeyMetrics;
   navigation: any;
-  // Pass the currently selected dashboard date as a YYYY-MM-DD string
+  /** Dashboard dates as YYYY-MM-DD; passed on to the screens behind a tap. */
   selectedDateStr: string;
+  fromDateStr: string;
+  toDateStr: string;
+  storeType?: string;
+  period: Period;
 }
 
 const TeamSection: React.FC<TeamSectionProps> = ({
@@ -848,24 +937,32 @@ const TeamSection: React.FC<TeamSectionProps> = ({
   metrics,
   navigation,
   selectedDateStr,
+  fromDateStr,
+  toDateStr,
+  storeType,
+  period,
 }) => (
   <View style={{ marginBottom: 0 }}>
     <View style={styles.teamSectionHeader}>
       <SectionHeader icon={Users} title="Team Performance" accent={C.amber} />
-      <View style={styles.teamSummaryBadges}>
-        <View style={styles.presentCount}>
-          <CheckCircle size={10} color={C.green} strokeWidth={2.5} />
-          <Text style={[styles.countText, { color: C.green }]}>
-            {metrics.team_present}
-          </Text>
+      {/* Two dates: no badges; each card shows "Present · x of y days". */}
+      {!period.isRange && (
+        <View style={styles.teamSummaryBadges}>
+          <View style={styles.presentCount}>
+            <CheckCircle size={10} color={C.green} strokeWidth={2.5} />
+            <Text style={[styles.countText, { color: C.green }]}>
+              {metrics.team_present} present
+            </Text>
+          </View>
+          <View style={styles.absentCount}>
+            <AlertCircle size={10} color={C.red} strokeWidth={2.5} />
+            <Text style={[styles.countText, { color: C.red }]}>
+              {metrics.team_absent}{' '}
+              {period.isToday ? 'not checked in' : 'absent'}
+            </Text>
+          </View>
         </View>
-        <View style={styles.absentCount}>
-          <AlertCircle size={10} color={C.red} strokeWidth={2.5} />
-          <Text style={[styles.countText, { color: C.red }]}>
-            {metrics.team_absent}
-          </Text>
-        </View>
-      </View>
+      )}
     </View>
     <View style={styles.attendanceBar}>
       <View
@@ -889,17 +986,21 @@ const TeamSection: React.FC<TeamSectionProps> = ({
       />
     </View>
     <Text style={styles.attendanceLabel}>
-      {metrics.attendance_rate}% attendance today
+      {metrics.attendance_rate}%{' '}
+      {period.isRange ? 'average attendance' : 'attendance'}
     </Text>
     {team?.map(member => (
       <TeamMemberCard
         key={member.employee_id}
         member={member}
-        // ← Pass employee_id and the dashboard date (already a YYYY-MM-DD string)
+        period={period}
         onPress={() =>
           navigation?.navigate('TeamDetailScreen', {
             employee_id: member.employee_id,
-            date: selectedDateStr, // string, never a Date object
+            date: selectedDateStr,
+            from_date: fromDateStr,
+            to_date: toDateStr,
+            ...(storeType ? { store_type: storeType } : {}),
           })
         }
       />
@@ -942,7 +1043,6 @@ const AsmDashboard: React.FC<AsmDashboardProps> = ({ navigation }) => {
         : { date: toApiDate(fromDate) }),
       // Optional filters
       ...(selectedStoreType ? { store_type: selectedStoreType } : {}),
-      ...(category1 ? { view_type: category1 } : {}),
     },
     { refetchOnMountOrArgChange: true, skip: !employee?.id },
   );
@@ -1001,24 +1101,10 @@ const AsmDashboard: React.FC<AsmDashboardProps> = ({ navigation }) => {
   };
 
   const handleApplyPreset = (value: string) => {
-    if (category1 === value) {
-      // Toggle off if clicking the same one
-      setCategory1('');
-      return;
-    }
-
-    setCategory1(value);
-    const end = new Date();
-    let start = new Date();
-
-    if (value === 'A') {
-      start.setDate(end.getDate() - 7);
-    } else if (value === 'B') {
-      start.setMonth(end.getMonth() - 1);
-    } else if (value === 'C') {
-      start.setMonth(end.getMonth() - 3);
-    }
-
+    // Tapping the chosen button again goes back to today.
+    const next = category1 === value ? '' : value;
+    const [start, end] = presetRange(next);
+    setCategory1(next);
     setFromDate(start);
     setToDate(end);
   };
@@ -1148,6 +1234,10 @@ const AsmDashboard: React.FC<AsmDashboardProps> = ({ navigation }) => {
   }
 
   const msg = data.message;
+  const period: Period = {
+    isRange,
+    isToday: !isRange && toApiDate(fromDate) === toApiDate(new Date()),
+  };
 
   // Inside AsmDashboard, before the return:
   const overviewTitle = (() => {
@@ -1223,6 +1313,7 @@ const AsmDashboard: React.FC<AsmDashboardProps> = ({ navigation }) => {
           company_emp_id={
             (employee as any)?.company_emp_id || employee?.id || '--'
           }
+          period={period}
         />
 
         <View style={styles.body}>
@@ -1232,7 +1323,11 @@ const AsmDashboard: React.FC<AsmDashboardProps> = ({ navigation }) => {
             onChange={setSelectedStoreType}
           />
 
-          <KpiGrid metrics={msg.key_metrics} subtitle={overviewTitle} />
+          <KpiGrid
+            metrics={msg.key_metrics}
+            subtitle={overviewTitle}
+            isRange={isRange}
+          />
 
           <View style={styles.divider} />
 
@@ -1243,8 +1338,10 @@ const AsmDashboard: React.FC<AsmDashboardProps> = ({ navigation }) => {
           <BusinessSummary business={msg.business_generated}
             navigation={navigation}
             date={msg.date || toApiDate(fromDate)}
-            from_date={toApiDate(fromDate)}   // ← add
-            to_date={toApiDate(toDate)} />
+            from_date={toApiDate(fromDate)}
+            to_date={toApiDate(toDate)}
+            store_type={selectedStoreType}
+          />
 
           <View style={styles.divider} />
 
@@ -1252,9 +1349,11 @@ const AsmDashboard: React.FC<AsmDashboardProps> = ({ navigation }) => {
             orders={msg.order_status}
             navigation={navigation}
             date={msg.date || toApiDate(fromDate)}
-            from_date={toApiDate(fromDate)}   // ← add
-            to_date={toApiDate(toDate)}       // ← add
+            from_date={toApiDate(fromDate)}
+            to_date={toApiDate(toDate)}
+            store_type={selectedStoreType}
             subtitle={ordersTitle}
+            draftOrders={msg.business_generated?.draft_orders ?? 0}
           />
 
           <View style={styles.divider} />
@@ -1264,6 +1363,10 @@ const AsmDashboard: React.FC<AsmDashboardProps> = ({ navigation }) => {
             metrics={msg.key_metrics}
             navigation={navigation}
             selectedDateStr={msg.date || toApiDate(fromDate)}
+            fromDateStr={toApiDate(fromDate)}
+            toDateStr={toApiDate(toDate)}
+            storeType={selectedStoreType}
+            period={period}
           />
         </View>
       </ScrollView>
@@ -1565,7 +1668,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
   },
-  bizItem: { alignItems: 'center', flex: 1 },
+  bizItem: { alignItems: 'center', flex: 1, minWidth: 0, paddingHorizontal: 4 },
   bizVal: { fontSize: 16, fontWeight: '800' },
   bizLabel: { color: C.textMuted, fontSize: 10, marginTop: 3 },
   bizDivider: { width: 1, height: 36, backgroundColor: C.border },
@@ -1656,7 +1759,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  teamSummaryBadges: { flexDirection: 'row', gap: 8 },
+  teamSummaryBadges: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    flexShrink: 1,
+    gap: 6,
+    marginLeft: 8,
+  },
   presentCount: {
     flexDirection: 'row',
     alignItems: 'center',

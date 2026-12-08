@@ -13,6 +13,7 @@ import { DeliveryNoteResponse } from '../../../../types/baseType';
 import { Colors } from '../../../../utils/colors';
 import { Fonts } from '../../../../constants';
 import { Size } from '../../../../utils/fontSize';
+import {formatINR} from '../../../../utils/utils';
 
 type Props = {
   detail: DeliveryNoteResponse['message']['data'];
@@ -138,11 +139,11 @@ const DeliveryNoteDetailComponent = ({ detail, navigation, refetch }: Props) => 
             <View style={styles.itemRow}>
               <View style={styles.itemCol}>
                 <Text style={styles.itemLabel}>Rate</Text>
-                <Text style={styles.itemValue}>₹{item.rate}</Text>
+                <Text style={styles.itemValue}>{formatINR(item.rate)}</Text>
               </View>
               <View style={styles.itemCol}>
                 <Text style={styles.itemLabel}>Amount</Text>
-                <Text style={[styles.itemValue, { fontFamily: Fonts.bold, color: Colors.primary }]}>₹{item.amount}</Text>
+                <Text style={[styles.itemValue, { fontFamily: Fonts.bold, color: Colors.primary }]}>{formatINR(item.amount)}</Text>
               </View>
             </View>
             {item.warehouse && (
@@ -163,18 +164,18 @@ const DeliveryNoteDetailComponent = ({ detail, navigation, refetch }: Props) => 
         <View style={styles.cardBody}>
           <View style={styles.totalRow}>
             <Text style={styles.totalLabel}>Subtotal</Text>
-            <Text style={styles.totalValue}>₹{totals?.total}</Text>
+            <Text style={styles.totalValue}>{formatINR(totals?.total)}</Text>
           </View>
           {/* {totals?.taxes_and_charges !== undefined && (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Taxes</Text>
-              <Text style={styles.totalValue}>₹{totals?.taxes_and_charges}</Text>
+              <Text style={styles.totalValue}>{formatINR(totals?.taxes_and_charges)}</Text>
             </View>
           )} */}
           <View style={styles.dividerLight} />
           <View style={styles.totalRow}>
             <Text style={[styles.totalLabel, styles.grandTotalLabel]}>Grand Total</Text>
-            <Text style={[styles.totalValue, styles.grandTotalValue]}>₹{totals?.grand_total}</Text>
+            <Text style={[styles.totalValue, styles.grandTotalValue]}>{formatINR(totals?.grand_total)}</Text>
           </View>
         </View>
       </View>

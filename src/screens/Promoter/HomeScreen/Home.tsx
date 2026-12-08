@@ -39,6 +39,7 @@ import StockReceivedScreen from '../Stock/StockReceivedScreen';
 import PartnersScreen from '../../SO/PartnersScreen/PartnersScreen';
 import OrdersScreen from '../../SO/OrdersScreen/OrdersScreen';
 import {useIsTeamLeader} from '../../../utils/roles';
+import NotificationBadge from '../../../components/ui/NotificationBadge';
 
 const {width} = Dimensions.get('window');
 type NavigationProp = NativeStackNavigationProp<
@@ -173,11 +174,7 @@ const CustomHeader = (props: BottomTabHeaderProps) => {
         <TouchableOpacity
           style={styles.notification}
           onPress={() => props.navigation.navigate('NotificationListScreen')}>
-          <View style={styles.notificationBatch}>
-            <Text style={styles.notificationCount}>
-              {unreadCount > 99 ? '99+' : unreadCount}
-            </Text>
-          </View>
+          <NotificationBadge count={unreadCount} />
           <Feather name="bell" size={24} color={Colors.greyDark} />
         </TouchableOpacity>
         <TouchableOpacity
@@ -426,23 +423,8 @@ const styles = StyleSheet.create({
     height: 36,
   },
 
-  notification: {position: 'relative', top: 6},
-  notificationBatch: {
-    width: 26,
-    height: 26,
-    backgroundColor: Colors.orange,
-    borderRadius: 50,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'absolute',
-    zIndex: 1,
-    right: -13,
-    top: -14,
-    borderColor: Colors.white,
-    borderWidth: 3,
-  },
-  notificationCount: {color: Colors.white},
+  // Room above the bell so the count badge is never cut off.
+  notification: {position: 'relative', paddingTop: 6, overflow: 'visible'},
 
   userInfo: {overflow: 'hidden', borderRadius: '50%'},
   avtarImage: {

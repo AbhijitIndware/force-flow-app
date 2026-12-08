@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { TouchableOpacity } from 'react-native';
 import { Size } from '../../../utils/fontSize';
 import { Fonts } from '../../../constants';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -35,7 +36,7 @@ const SaleDetailScreen = ({ navigation, route }: Props) => {
   return (
     <SafeAreaView style={[flexCol, { flex: 1, backgroundColor: Colors.lightBg }]}>
       <PageHeader
-        title="Order Detail"
+        title="Order Details"
         navigation={() => navigation.goBack()}
       />
 
@@ -72,9 +73,7 @@ const SaleDetailScreen = ({ navigation, route }: Props) => {
           />
         </>
       ) : (
-        <View style={styles.centerContainer}>
-          <Text style={styles.errorText}>No order details found</Text>
-        </View>
+        <EmptyState message="No order details found" />
       )}
     </SafeAreaView>
   );

@@ -27,9 +27,10 @@ import LoadingScreen from '../../../components/ui/LoadingScreen';
 import { FileText, RotateCw } from 'lucide-react-native';
 import DateTimePicker from 'react-native-ui-datepicker';
 import ReusableDropdown from '../../../components/ui-lib/resusable-dropdown';
-import { uniqueByValue } from '../../../utils/utils';
+import { formatINR, uniqueByValue } from '../../../utils/utils';
 import { Size } from '../../../utils/fontSize';
 import { Fonts } from '../../../constants';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -346,16 +347,7 @@ const TeamsSalesReport = ({ navigation, route }: Props) => {
         </View>
       ) : !(reportData as any)?.doc ? (
         <View style={styles.emptyState}>
-          <View style={styles.emptyIconWrap}>
-            <FileText size={32} color={Colors.textTertiary} strokeWidth={1.5} />
-          </View>
-          <View style={styles.emptyTextWrap}>
-            <Text style={styles.emptyTitle}>No report data available</Text>
-            <Text style={styles.emptySubtitle}>
-              Try selecting a different date or check back once data has been
-              synced.
-            </Text>
-          </View>
+          <EmptyState compact icon={FileText} message="No report data available" />
           <TouchableOpacity style={styles.emptyRetryBtn} onPress={refetch}>
             <Text style={styles.emptyRetryText}>Retry</Text>
           </TouchableOpacity>
@@ -412,7 +404,7 @@ const TeamsSalesReport = ({ navigation, route }: Props) => {
 
                     switch (col.fieldtype) {
                       case 'Currency':
-                        return `₹ ${parseFloat(value).toFixed(2)}`;
+                        return formatINR(value);
                       case 'Float':
                         return parseFloat(value).toFixed(2);
                       default:
@@ -425,9 +417,7 @@ const TeamsSalesReport = ({ navigation, route }: Props) => {
                     if (col.fieldtype === 'Float') {
                       return value ? parseFloat(value).toFixed(2) : '0.00';
                     } else if (col.fieldtype === 'Currency') {
-                      return value
-                        ? `₹ ${parseFloat(value).toFixed(2)}`
-                        : '₹ 0.00';
+                      return formatINR(value);
                     } else {
                       return value ?? '';
                     }

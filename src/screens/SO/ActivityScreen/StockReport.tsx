@@ -27,9 +27,10 @@ import LoadingScreen from '../../../components/ui/LoadingScreen';
 import {RotateCw} from 'lucide-react-native';
 import DateTimePicker, {useDefaultStyles} from 'react-native-ui-datepicker';
 import ReusableDropdown from '../../../components/ui-lib/resusable-dropdown';
-import {uniqueByValue} from '../../../utils/utils';
+import {uniqueByValue, formatINR} from '../../../utils/utils';
 import {useGetItemsQuery} from '../../../features/dropdown/dropdown-api';
 import {useAppSelector} from '../../../store/hook';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -224,7 +225,7 @@ const StockReport = ({navigation, route}: Props) => {
 
       const newDropdownData = itemData.message.data.map(item => ({
         value: item.item_code,
-        label: `${item.item_name} - ₹${item.selling_rate}`,
+        label: `${item.item_name} - ${formatINR(item.selling_rate)}`,
       }));
 
       if (searchItem || itemPage === 1) {
@@ -416,9 +417,7 @@ const StockReport = ({navigation, route}: Props) => {
           />
         </View>
       ) : !reportData ? (
-        <View style={[styles.centerView]}>
-          <Text style={styles.title}>No report data available</Text>
-        </View>
+        <EmptyState message="No report data available" />
       ) : (
         <ScrollView
           style={styles.container}

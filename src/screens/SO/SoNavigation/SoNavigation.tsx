@@ -6,10 +6,10 @@ import {SoAppStackParamList} from '../../../types/Navigation';
 import AttendanceScreen from '../Attendance/AttendanceScreen';
 import SalesScreen from '../Sales/Sales';
 import ActivityScreen from '../ActivityScreen/ActivityScreen';
+import AddDistributorScreen from '../PartnersScreen/AddDistributorScreen';
 import OrdersScreen from '../OrdersScreen/OrdersScreen';
 import PartnersScreen from '../PartnersScreen/PartnersScreen';
 import ProfileScreen from '../ProfileScreen/ProfileScreen';
-import AddDistributorScreen from '../PartnersScreen/AddDistributorScreen';
 import AddStoreScreen from '../PartnersScreen/AddStoreScreen';
 import AddPjpScreen from '../ActivityScreen/AddPjpScreen';
 import AddMarketVisitScreen from '../ActivityScreen/AddMarketVisitScreen';
@@ -24,7 +24,7 @@ import StockReport from '../ActivityScreen/StockReport';
 // import AddExpenseItemScreen from '../ExpenseScreen/AddExpenseItemScreen';
 import AddExpenseScreen from '../ExpenseScreen/AddExpenseScreen';
 import ExpenseScreen from '../ExpenseScreen/ExpenseScreen';
-// import VisibilityScreen from '../VisibilityScreen/VisibilityScreen';
+import VisibilityScreen from '../VisibilityScreen/VisibilityScreen';
 import AddVisibilityScreen from '../VisibilityScreen/AddVisibilityClaim';
 // import VisibilityApprovalScreen from '../VisibilityScreen/VisibilityApprovalScreen';
 import VisibilityApprovalDetailScreen from '../VisibilityScreen/VisibilityApprovalDetailScreen';
@@ -49,6 +49,13 @@ import ExpenseApprovalDetailScreen from '../ExpenseScreen/ExpenseApprovalDetailS
 import WeeklyOffScreen from '../WeeklyOffScreen/WeeklyOffScreen';
 import LateCheckinApprovalScreen from '../HomeScreen/LateCheckinApprovalScreen';
 import LateCheckinRequestScreen from '../HomeScreen/LateCheckinRequestScreen';
+import PjpReopenApprovalScreen from '../HomeScreen/PjpReopenApprovalScreen';
+import HolidayWorkApprovalScreen from '../HomeScreen/HolidayWorkApprovalScreen';
+import HolidayWorkScreen from '../Leave/HolidayWorkScreen';
+import LeaveScreen from '../Leave/LeaveScreen';
+import DirectCheckInScreen from '../HomeScreen/DirectCheckInScreen';
+import ApplyLeaveScreen from '../Leave/ApplyLeaveScreen';
+import LeaveApprovalScreen from '../Leave/LeaveApprovalScreen';
 import NotificationListScreen from '../../NotificationListScreen';
 import CreatePromoterShiftScreen from '../HomeScreen/CreatePromoterShiftScreen';
 import PromoterShiftsScreen from '../HomeScreen/PromoterShiftsScreen';
@@ -195,11 +202,11 @@ const SoNavigation = () => {
         component={ExpenseListScreen}
         options={{ headerShown: false }}
       /> */}
-      {/* <Stack.Screen
+      <Stack.Screen
         name="VisibilityScreen"
         component={VisibilityScreen}
-        options={{ headerShown: false }}
-      /> */}
+        options={{headerShown: false}}
+      />
       <Stack.Screen
         name="AddVisibilityScreen"
         component={AddVisibilityScreen}
@@ -315,6 +322,41 @@ const SoNavigation = () => {
       <Stack.Screen
         name="LateCheckinRequestScreen"
         component={LateCheckinRequestScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="PjpReopenApprovalScreen"
+        component={PjpReopenApprovalScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="HolidayWorkApprovalScreen"
+        component={HolidayWorkApprovalScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="HolidayWorkScreen"
+        component={HolidayWorkScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="LeaveScreen"
+        component={LeaveScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="ApplyLeaveScreen"
+        component={ApplyLeaveScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="DirectCheckInScreen"
+        component={DirectCheckInScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="LeaveApprovalScreen"
+        component={LeaveApprovalScreen}
         options={{headerShown: false}}
       />
       <Stack.Screen

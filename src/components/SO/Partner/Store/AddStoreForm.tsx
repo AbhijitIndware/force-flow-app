@@ -1,6 +1,6 @@
 // AddDistributorForm.tsx
-import React, { useEffect, useRef, useState, memo, useCallback } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState, memo } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import ReusableDropdown from '../../../ui-lib/resusable-dropdown';
 import ReusableInput from '../../../ui-lib/reuseable-input';
 import { Colors } from '../../../../utils/colors';
@@ -74,11 +74,17 @@ interface Props {
   setBeatSearchText?: (text: string) => void;
   isNewCity?: boolean;
   isEdit?: boolean;
+  /** Edit Store: get_store_details said can_change_distributor false. */
+  distributorLocked?: boolean;
+  /** How to show the locked distributor, e.g. "Sharma Agencies · 109848". */
+  distributorLabel?: string;
   navigation: any
 }
 
 const AddStoreForm: React.FC<Props> = memo(({
   isEdit,
+  distributorLocked,
+  distributorLabel,
   values,
   errors,
   touched,
@@ -128,7 +134,7 @@ const AddStoreForm: React.FC<Props> = memo(({
   loadingMoreDistributor,
   onLoadMoreBeat,
   loadingMoreBeat,
-  isNewCity, navigation
+  isNewCity,
 }) => {
   const scrollViewRef = useRef<any>(null);
 
@@ -175,9 +181,6 @@ const AddStoreForm: React.FC<Props> = memo(({
     });
   };
 
-  const handleAddStore = useCallback(() => {
-    navigation.navigate('AddDistributorScreen');
-  }, [navigation]);
 
 
   return (
@@ -346,23 +349,37 @@ const AddStoreForm: React.FC<Props> = memo(({
         error={touched.weekly_off && errors.weekly_off}
         onChange={(val: string) => onSelect('weekly_off', val)}
       /> */}
-      <ReusableDropdown
-        label="Distributor"
-        field="distributor"
-        value={values.distributor}
-        data={distributorList}
-        error={touched.distributor && errors.distributor}
-        onChange={(val: string) => onSelect('distributor', val)}
-        onLoadMore={onLoadMoreDistributor}
-        loadingMore={loadingMoreDistributor}
-        searchText={distributorSearchText}
-        setSearchText={setDistributorSearchText}
-        onOpen={() => scrollUpOnFocus(400)}
-        marginBottom={5}
-        showAddButton={true}
-        addButtonText="Add New Distributor"
-        onAddPress={handleAddStore}
-      />
+      {/* Edit Store with can_change_distributor false: shown, not changeable.
+          Distributors are added by the office only, so no "Add New". */}
+      {isEdit && distributorLocked ? (
+        <View style={styles.lockedWrap}>
+          <Text style={styles.lockedLabel}>Distributor</Text>
+          <View style={styles.lockedBox}>
+            <Text style={styles.lockedText}>
+              {distributorLabel || values.distributor || '—'}
+            </Text>
+          </View>
+          <Text style={styles.lockedHint}>
+            The distributor of this store can’t be changed.
+          </Text>
+        </View>
+      ) : (
+        <ReusableDropdown
+          label="Distributor"
+          field="distributor"
+          value={values.distributor}
+          data={distributorList}
+          error={touched.distributor && errors.distributor}
+          onChange={(val: string) => onSelect('distributor', val)}
+          onLoadMore={onLoadMoreDistributor}
+          loadingMore={loadingMoreDistributor}
+          searchText={distributorSearchText}
+          setSearchText={setDistributorSearchText}
+          onOpen={() => scrollUpOnFocus(400)}
+          marginBottom={5}
+          emptyText="Distributor not found. Please ask your manager."
+        />
+      )}
 
       <StoreImagePicker
         value={values.store_image}
@@ -431,6 +448,33 @@ const AddStoreForm: React.FC<Props> = memo(({
 export default AddStoreForm;
 
 const styles = StyleSheet.create({
+  lockedWrap: { marginBottom: 12 },
+  lockedLabel: {
+    fontSize: Size.xs,
+    color: Colors.black,
+    fontFamily: Fonts.regular,
+  },
+  lockedBox: {
+    minHeight: 45,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F1F5F9',
+    marginTop: 4,
+  },
+  lockedText: {
+    fontSize: Size.xs,
+    color: Colors.darkButton,
+    fontFamily: Fonts.medium,
+  },
+  lockedHint: {
+    fontSize: 11,
+    color: '#64748B',
+    fontFamily: Fonts.regular,
+    marginTop: 4,
+  },
   inputWrapper: {
     marginBottom: 16,
   },

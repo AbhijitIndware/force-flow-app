@@ -103,17 +103,27 @@ export const dropdownApi = createApi({
         },
       }),
     }),
+    // filters / fields as JSON strings, e.g. filters='{"made_in_app":1}'
+    // gives only the group the app may create (Sub Stockist).
     getDistributorGroup: builder.query<
       RResponse,
-      { page_size?: string; page?: string; search?: string }
+      {
+        page_size?: string;
+        page?: string;
+        search?: string;
+        filters?: string;
+        fields?: string;
+      }
     >({
-      query: ({ page_size, page, search }) => ({
+      query: ({ page_size, page, search, filters, fields }) => ({
         url: '/method/salesforce_management.mobile_app_apis.master_data.master_data_pa.get_distributor_group',
         method: 'GET',
         params: {
           search, // ✅ Text search for zone name
           page_size,
           page,
+          ...(filters ? { filters } : {}),
+          ...(fields ? { fields } : {}),
         },
       }),
     }),
@@ -215,12 +225,13 @@ export const dropdownApi = createApi({
       }),
     }),
     getDailyStore: builder.query<RDailyStore, IDailyStore>({
-      query: ({ date, user }) => ({
+      query: ({ date, user, current_location }) => ({
         url: '/method/salesforce_management.mobile_app_apis.pjp_apis.get_pjp_store.get_pjp_stores',
         method: 'GET',
         params: {
           date,
           user,
+          ...(current_location ? { current_location } : {}),
         },
       }),
     }),

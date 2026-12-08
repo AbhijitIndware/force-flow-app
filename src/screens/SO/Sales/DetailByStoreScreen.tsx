@@ -1,4 +1,3 @@
-import moment from 'moment';
 import {
   SafeAreaView,
   StyleSheet,
@@ -20,7 +19,6 @@ import {
   Store,
   ShoppingCart,
   Activity,
-  IndianRupee,
   Clock,
   CheckCircle,
   MapPin,
@@ -31,6 +29,8 @@ import {
   Timer,
 } from 'lucide-react-native';
 import { useGetAsmStoreDetailQuery } from '../../../features/base/base-api';
+import {formatINR, formatVisitDuration} from '../../../utils/utils';
+import { asmPeriodLabel, readAsmPeriod, shortDate } from '../../../utils/asmPeriod';
 
 type NavigationProp = NativeStackNavigationProp<
   SoAppStackParamList,
@@ -79,8 +79,16 @@ const TimeChip = ({ icon: Icon, label, value, color, bg }: any) => (
   <View style={[styles.chip, { backgroundColor: bg, borderColor: `${color}30` }]}>
     <Icon size={13} color={color} strokeWidth={2.5} />
     <View style={styles.chipTexts}>
-      <Text style={[styles.chipLabel, { color }]}>{label}</Text>
-      <Text style={[styles.chipVal, { color }]}>{value ?? '—'}</Text>
+      <Text style={[styles.chipLabel, { color }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text
+        style={[styles.chipVal, { color }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}>
+        {value ?? '—'}
+      </Text>
     </View>
   </View>
 );
@@ -88,16 +96,12 @@ const TimeChip = ({ icon: Icon, label, value, color, bg }: any) => (
 // ─── Screen ───────────────────────────────────────────────────────────────────
 const DetailByStoreScreen = ({ navigation, route }: Props) => {
   const { store_id, employee_id } = route?.params ?? {};
-  const rawDate = route?.params?.date;
-  const date: string =
-    rawDate instanceof Date
-      ? moment(rawDate).format('YYYY-MM-DD')
-      : typeof rawDate === 'string'
-        ? rawDate
-        : moment().format('YYYY-MM-DD');
+  // Same dates as the dashboard (no store type: this is one store).
+  const period = readAsmPeriod(route?.params);
+  const { date, from_date, to_date, isRange } = period;
 
   const { data, isFetching, isError, refetch } = useGetAsmStoreDetailQuery(
-    { store_id, date, employee: employee_id },
+    { store_id, date, from_date, to_date, employee: employee_id },
     { skip: !store_id || !date, refetchOnMountOrArgChange: true },
   );
 
@@ -157,6 +161,15 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
             value={store.store_name}
             iconColor={C.purple}
             bgColor={C.purpleSoft}
+          />
+          <View style={styles.divider} />
+
+          <DetailRow
+            icon={Clock}
+            label={isRange ? 'Period' : 'Date'}
+            value={asmPeriodLabel(period)}
+            iconColor={C.textSub}
+            bgColor={'#F2F2F2'}
           />
           <View style={styles.divider} />
 
@@ -233,9 +246,7 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
             <View style={styles.summaryDivider} />
             <View style={styles.summaryItem}>
               <Text style={[styles.summaryVal, { color: C.purple }]}>
-                {totalOrderValue > 0
-                  ? `₹${totalOrderValue}`
-                  : '—'}
+                {formatINR(totalOrderValue)}
               </Text>
               <Text style={styles.summaryLabel}>Value</Text>
             </View>
@@ -280,7 +291,9 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                               : C.green,
                         },
                       ]}>
-                      {order.workflow_state}
+                      {order.workflow_state === 'Pending'
+                        ? 'Waiting for approval'
+                        : order.workflow_state}
                     </Text>
                   </View>
                 </View>
@@ -301,7 +314,10 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                 <View style={styles.orderMetaRow}>
                   <View style={styles.orderMetaItem}>
                     <Clock size={12} color={C.textMuted} strokeWidth={2} />
-                    <Text style={styles.orderMetaText}>{order.time}</Text>
+                    <Text style={styles.orderMetaText}>
+                      {isRange && order.date ? `${shortDate(order.date)}, ` : ''}
+                      {order.time}
+                    </Text>
                   </View>
                   <View style={styles.orderMetaItem}>
                     <ShoppingCart size={12} color={C.textMuted} strokeWidth={2} />
@@ -310,9 +326,8 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                     </Text>
                   </View>
                   <View style={styles.orderMetaItem}>
-                    <IndianRupee size={12} color={C.purple} strokeWidth={2} />
                     <Text style={[styles.orderMetaText, { color: C.purple, fontWeight: '700' }]}>
-                      {order.grand_total?.toLocaleString('en-IN')}
+                      {formatINR(order.grand_total)}
                     </Text>
                   </View>
                 </View>
@@ -336,7 +351,10 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                   </View>
                   <View>
                     <Text style={styles.visitEmpName}>{v.employee_name}</Text>
-                    <Text style={styles.visitEmpId}>{v.employee}</Text>
+                    <Text style={styles.visitEmpId}>
+                      {v.employee}
+                      {isRange && v.date ? `  ·  ${shortDate(v.date)}` : ''}
+                    </Text>
                   </View>
                 </View>
 
@@ -359,7 +377,7 @@ const DetailByStoreScreen = ({ navigation, route }: Props) => {
                   <TimeChip
                     icon={Timer}
                     label="Spent"
-                    value={v.spent_time}
+                    value={formatVisitDuration(v.check_in_time, v.check_out_time, v.spent_time)}
                     color={C.purple}
                     bg={C.purpleSoft}
                   />
@@ -506,13 +524,13 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     borderWidth: 1,
     borderRadius: 12,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 10,
   },
-  chipTexts: { gap: 2 },
+  chipTexts: { gap: 2, flex: 1, minWidth: 0 },
   chipLabel: { fontSize: 9, fontWeight: '600', fontFamily: Fonts.medium, letterSpacing: 0.3 },
   chipVal: { fontSize: 13, fontWeight: '800', fontFamily: Fonts.bold },
   locationRow: {

@@ -89,6 +89,8 @@ interface InitialState {
   rateLimitUntil: number | null;
   /** Set by HTTP 426: message to show on the "Update app" screen */
   updateRequired: string | null;
+  /** Set by HTTP 426: where "Update app" downloads the new APK from */
+  updateDownloadUrl: string | null;
 }
 const initialState: InitialState = {
   status: null,
@@ -105,6 +107,7 @@ const initialState: InitialState = {
   resetToken: null,
   rateLimitUntil: null,
   updateRequired: null,
+  updateDownloadUrl: null,
 };
 
 //auth api response handling(saving the token)
@@ -142,6 +145,9 @@ export const authSlice = createSlice({
     },
     setUpdateRequired: (state, action) => {
       state.updateRequired = action.payload;
+    },
+    setUpdateDownloadUrl: (state, action) => {
+      state.updateDownloadUrl = action.payload || null;
     },
     restoreSession: (state, action) => {
       const session = action.payload as SecureSession | null;
@@ -211,6 +217,7 @@ export const {
   clearResetToken,
   setRateLimitUntil,
   setUpdateRequired,
+  setUpdateDownloadUrl,
   restoreSession,
 } = authSlice.actions;
 export default authSlice.reducer;

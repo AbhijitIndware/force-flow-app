@@ -2,7 +2,6 @@
 import {
   Dimensions,
   StyleSheet,
-  Text,
   View,
   FlatList,
   ActivityIndicator,
@@ -18,6 +17,7 @@ import {useGetPurchaseOrderListQuery} from '../../../../features/base/base-api';
 import {PurchaseOrder} from '../../../../types/baseType';
 import PurchaseComponent from './PurchaseComponent';
 import {windowHeight} from '../../../../utils/utils';
+import EmptyState from '../../../ui/EmptyState';
 
 const {width} = Dimensions.get('window');
 const PAGE_SIZE = 10;
@@ -100,17 +100,7 @@ const PurchaseOrderScreen = ({navigation}: any) => {
               <ActivityIndicator size="large" />
             </View>
           ) : orders.length === 0 ? (
-            <View
-              style={{
-                height: windowHeight * 0.5,
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}>
-              <Text style={{fontSize: 16, color: 'gray'}}>
-                No primary orders yet
-              </Text>
-            </View>
+            <EmptyState message="No primary orders yet" />
           ) : (
             <FlatList
               data={orders}

@@ -5,11 +5,10 @@ import { PurchaseOrder } from '../../../../types/baseType';
 import { Fonts } from '../../../../constants';
 import { Colors } from '../../../../utils/colors';
 import { Size } from '../../../../utils/fontSize';
-import { soStatusColors } from '../../../../utils/utils';
+import { formatINR, soStatusColors } from '../../../../utils/utils';
 import {
   FileCheck,
   Building2,
-  Calendar,
   ChevronRight,
   Clock,
   Store,
@@ -32,7 +31,6 @@ const PurchaseComponent = ({
   const dateObj = new Date(item.transaction_date);
   const day = dateObj.getDate();
   const month = dateObj.toLocaleString('default', { month: 'short' }).toUpperCase();
-  const year = dateObj.getFullYear();
 
   return (
     <TouchableOpacity
@@ -132,16 +130,13 @@ const PurchaseComponent = ({
 
       {/* Card Footer */}
       <View style={styles.cardFooterRow}>
-        <View style={styles.footerDateWrap}>
-          <Calendar size={11} color="#9CA3AF" />
-          <Text style={styles.footerDateText} numberOfLines={1}>
-            {`${day} ${month} ${year} · ${formatItemsLine(item.item_count, item.total_qty)}`}
-          </Text>
-        </View>
+        {/* The date is in the calendar badge above; only items and amount here. */}
+        <Text style={styles.footerDateText} numberOfLines={1}>
+          {formatItemsLine(item.item_count, item.total_qty)}
+        </Text>
         <View style={styles.amountContainer}>
-          <Text style={styles.amountLabel}>PO Amount: </Text>
-          <Text style={styles.amountValue}>
-            ₹{Number(item.grand_total || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          <Text style={styles.amountValue} numberOfLines={1}>
+            {formatINR(item.grand_total, {fixed2: true})}
           </Text>
           <ChevronRight size={14} color="#9CA3AF" style={{ marginLeft: 2 }} />
         </View>
@@ -288,26 +283,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  footerDateWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    flexShrink: 1,
-    marginRight: 6,
-  },
   footerDateText: {
+    flexShrink: 1,
+    marginRight: 8,
     fontFamily: Fonts.regular,
     fontSize: 10,
     color: '#9CA3AF',
   },
   amountContainer: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  amountLabel: {
-    fontFamily: Fonts.regular,
-    fontSize: Size.xxs,
-    color: '#6B7280',
   },
   amountValue: {
     fontFamily: Fonts.bold,

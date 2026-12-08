@@ -34,6 +34,7 @@ import {
   useGetTeamAttendanceOptionsQuery,
   useGetTeamAttendanceQuery,
 } from '../../../features/base/promoter-base-api';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type Props = {
   navigation: NativeStackNavigationProp<SoAppStackParamList, 'TeamAttendanceScreen'>;
@@ -382,9 +383,7 @@ const TeamAttendanceScreen = ({ navigation }: Props) => {
             </TouchableOpacity>
           </View>
         ) : promoters.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.muted}>No promoters found.</Text>
-          </View>
+          <EmptyState message="No promoters found" />
         ) : viewMode === 'day' ? (
           renderDayView()
         ) : (

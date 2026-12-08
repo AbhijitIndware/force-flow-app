@@ -14,8 +14,6 @@ import ReusableInput from '../../ui-lib/reuseable-input';
 import {FormikTouched} from 'formik';
 import ReusableDropdownv2 from '../../ui-lib/resusable-dropdown-v2';
 import {Upload} from 'lucide-react-native';
-import {pick} from '@react-native-documents/picker';
-import {launchCamera} from '../../../utils/launchCamera';
 import {Colors} from '../../../utils/colors';
 import moment from 'moment';
 import {Fonts} from '../../../constants';
@@ -27,9 +25,9 @@ import {
   isBikeClaim,
   isKmRequired,
   isShareTaxiClaim,
+  MAX_EXPENSE_ATTACHMENTS,
 } from '../../../types/schema';
-import Toast from 'react-native-toast-message';
-import {validateFile} from '../../../utils/uploadValidation';
+import {BillFile, BillPickerSheet} from './AddExpense/BillPickerSheet';
 
 interface Props {
   values: Record<string, string | any>;
@@ -53,6 +51,8 @@ interface Props {
   setFieldValue: (field: string, value: any) => void;
   scrollY: Animated.Value;
 }
+type AttachmentFile = BillFile;
+
 interface DropdownOption {
   label: string;
   value: string;
@@ -82,7 +82,15 @@ const AddExpenseItemV2: React.FC<Props> = ({
   scrollY,
 }) => {
   const [showAttachmentOptions, setShowAttachmentOptions] = useState(false);
-  const [showImagePreview, setShowImagePreview] = useState(false);
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+
+  // `attachment` holds an array of files (null when empty)
+  const attachments: AttachmentFile[] = Array.isArray(values.attachment)
+    ? values.attachment
+    : values.attachment
+    ? [values.attachment]
+    : [];
+  const remainingSlots = MAX_EXPENSE_ATTACHMENTS - attachments.length;
 
   // ── Attachment requirement logic ──
   const isAutoTA = values.claim_type === 'TA - Auto';
@@ -103,89 +111,9 @@ const AddExpenseItemV2: React.FC<Props> = ({
     setFieldValue(field, val);
   };
 
-  const handlePickDocument = async () => {
-    try {
-      const doc = await pick({
-        allowMultiSelection: false,
-      });
-
-      if (!doc || !doc[0]) {
-        return;
-      }
-
-      const {uri, name, type} = doc[0];
-
-      const validation = validateFile(
-        {name, type, size: doc[0].size},
-        {allowPdf: true},
-      );
-      if (!validation.valid) {
-        Toast.show({
-          type: 'error',
-          text1: `Attachment rejected: ${validation.reason}`,
-          position: 'top',
-        });
-        return;
-      }
-
-      setFieldValue('attachment', {
-        uri,
-        name,
-        type: type || 'application/octet-stream',
-      });
-    } catch (err) {
-      console.warn('Document picker error:', err);
-    }
-  };
-
-  const handleOpenCamera = async () => {
-    setShowAttachmentOptions(false);
-
-    let result;
-    try {
-      result = await launchCamera({
-        mediaType: 'photo',
-        cameraType: 'back',
-        maxWidth: 1600,
-        maxHeight: 1600,
-        quality: 0.6,
-        includeBase64: false,
-        saveToPhotos: false,
-      });
-    } catch (error) {
-      console.warn('Expense camera error:', error);
-      Toast.show({ type: 'error', text1: 'Unable to open camera' });
-      return;
-    }
-
-    if (result.didCancel || result.errorCode || !result.assets?.[0]) {
-      if (result.errorCode) {
-        Toast.show({ type: 'error', text1: result.errorMessage || 'Unable to capture photo' });
-      }
-      return;
-    }
-
-    const asset = result.assets[0];
-
-    const validation = validateFile({
-      name: asset.fileName,
-      type: asset.type,
-      size: asset.fileSize,
-    });
-    if (!validation.valid) {
-      Toast.show({
-        type: 'error',
-        text1: `Attachment rejected: ${validation.reason}`,
-        position: 'top',
-      });
-      return;
-    }
-
-    setFieldValue('attachment', {
-      uri: asset.uri,
-      name: `photo_${moment().format('YYYY-MM-DD')}.jpg`,
-      type: asset.type || 'image/jpeg',
-    });
+  const removeAttachment = (index: number) => {
+    const next = attachments.filter((_, i) => i !== index);
+    setFieldValue('attachment', next.length ? next : null);
   };
 
   const TA_TYPES = [
@@ -379,7 +307,9 @@ const AddExpenseItemV2: React.FC<Props> = ({
       <View style={{marginTop: 5}}>
         {/* Label row: "Attachment" + required/optional pill */}
         <View style={styles.attachmentLabelRow}>
-          <Text style={{...styles.label, marginBottom: 0}}>Attachment</Text>
+          <Text style={{...styles.label, marginBottom: 0}}>
+            Bills ({attachments.length}/{MAX_EXPENSE_ATTACHMENTS})
+          </Text>
           {isAttachmentOptional ? (
             <View style={styles.optionalPill}>
               <Text style={styles.optionalPillText}>Optional</Text>
@@ -408,87 +338,47 @@ const AddExpenseItemV2: React.FC<Props> = ({
           </Text>
         )}
         <TouchableOpacity
+          disabled={remainingSlots <= 0}
           onPress={() => setShowAttachmentOptions(true)}
-          style={styles.uploadBox}>
+          style={[styles.uploadBox, remainingSlots <= 0 && {opacity: 0.5}]}>
           <Upload size={28} color={Colors.black} />
-          <Text style={styles.uploadHint}>Upload images or documennts</Text>
+          <Text style={styles.uploadHint}>
+            {remainingSlots <= 0
+              ? `Bill limit reached (${MAX_EXPENSE_ATTACHMENTS})`
+              : attachments.length
+              ? '+ Add another bill'
+              : '+ Add bill (image or PDF)'}
+          </Text>
         </TouchableOpacity>
         {/* Formik error message */}
         {touched.attachment && errors.attachment && isAttachmentRequired && (
           <Text style={styles.errorText}>Attachment is required</Text>
         )}
-        <Modal
+        <BillPickerSheet
           visible={showAttachmentOptions}
-          transparent
-          animationType="slide"
-          onRequestClose={() => setShowAttachmentOptions(false)}>
-          <Pressable
-            style={styles.modalOverlay}
-            onPress={() => setShowAttachmentOptions(false)}
-          />
-
-          <View style={styles.bottomSheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Upload Attachment</Text>
-              <TouchableOpacity onPress={() => setShowAttachmentOptions(false)}>
-                <Text style={{color: Colors.primary, fontWeight: '600'}}>
-                  Done
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <Pressable
-              style={styles.optionBtn}
-              onPress={() => {
-                setShowAttachmentOptions(false);
-                handlePickDocument();
-              }}>
-              <View style={styles.optionIcon}>
-                <Text style={{fontSize: 20}}>📁</Text>
-              </View>
-              <Text style={styles.optionText}>Select from Drive</Text>
-            </Pressable>
-
-            <Pressable style={styles.optionBtn} onPress={handleOpenCamera}>
-              <View style={[styles.optionIcon, {backgroundColor: '#E3F2FD'}]}>
-                <Text style={{fontSize: 20}}>📷</Text>
-              </View>
-              <Text style={styles.optionText}>Click Photo</Text>
-            </Pressable>
-
-            <Pressable
-              style={[styles.optionBtn, {marginTop: 10}]}
-              onPress={() => setShowAttachmentOptions(false)}>
-              <Text
-                style={[
-                  styles.optionText,
-                  {
-                    color: 'red',
-                    marginLeft: 0,
-                    width: '100%',
-                    textAlign: 'center',
-                  },
-                ]}>
-                Cancel
-              </Text>
-            </Pressable>
-          </View>
-        </Modal>
+          onClose={() => setShowAttachmentOptions(false)}
+          maxFiles={remainingSlots}
+          limit={MAX_EXPENSE_ATTACHMENTS}
+          onPicked={files =>
+            setFieldValue('attachment', [...attachments, ...files])
+          }
+        />
 
         {/* IMAGE PREVIEW MODAL */}
         <Modal
-          visible={showImagePreview}
+          visible={!!previewUri}
           transparent
           animationType="fade"
-          onRequestClose={() => setShowImagePreview(false)}>
+          onRequestClose={() => setPreviewUri(null)}>
           <View style={styles.fullScreenOverlay}>
             <TouchableOpacity
               style={styles.closeBtn}
-              onPress={() => setShowImagePreview(false)}>
+              onPress={() => setPreviewUri(null)}>
               <Text style={styles.closeText}>✕</Text>
             </TouchableOpacity>
-            {values.attachment && isImage(values.attachment.type) && (
+            {previewUri && (
               <Image
-                source={{uri: values.attachment.uri}}
+                source={{uri: previewUri}}
                 style={styles.fullImage}
                 resizeMode="contain"
               />
@@ -496,44 +386,43 @@ const AddExpenseItemV2: React.FC<Props> = ({
           </View>
         </Modal>
 
-        {values.attachment && (
+        {attachments.length > 0 && (
           <View style={[flexCol, {gap: 10, marginTop: 15}]}>
-            <Pressable
-              style={styles.previewContainer}
-              onPress={() =>
-                isImage(values.attachment.type) && setShowImagePreview(true)
-              }>
-              {isImage(values.attachment.type) ? (
-                <View style={styles.imageWrapper}>
-                  <Image
-                    source={{uri: values.attachment.uri}}
-                    style={styles.fullWidthImage}
-                    resizeMode="cover"
-                  />
-                  <View style={styles.zoomIcon}>
-                    <Text style={{color: '#fff', fontSize: 10}}>View Full</Text>
+            {attachments.map((file, index) => (
+              <View key={`${file.uri}-${index}`} style={styles.attachmentRow}>
+                <Pressable
+                  style={styles.previewContainerFlex}
+                  onPress={() => isImage(file.type) && setPreviewUri(file.uri)}>
+                  <View style={styles.fileCard}>
+                    {isImage(file.type) ? (
+                      <Image
+                        source={{uri: file.uri}}
+                        style={styles.thumb}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={styles.fileIconContainer}>
+                        <Text style={styles.fileIcon}>📄</Text>
+                      </View>
+                    )}
+                    <View style={styles.fileInfo}>
+                      <Text numberOfLines={1} style={styles.fileName}>
+                        {file.name}
+                      </Text>
+                      <Text style={styles.fileType}>
+                        {isImage(file.type) ? 'Image · tap to view' : 'Document'}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-              ) : (
-                <View style={styles.fileCard}>
-                  <View style={styles.fileIconContainer}>
-                    <Text style={styles.fileIcon}>📄</Text>
-                  </View>
-
-                  <View style={styles.fileInfo}>
-                    <Text numberOfLines={1} style={styles.fileName}>
-                      {values.attachment.name}
-                    </Text>
-                    <Text style={styles.fileType}>Document</Text>
-                  </View>
-                </View>
-              )}
-            </Pressable>
-            <TouchableOpacity
-              onPress={() => setFieldValue('attachment', null)}
-              style={styles.removeBtn}>
-              <Text style={styles.removeBtnText}>Remove Attachment</Text>
-            </TouchableOpacity>
+                </Pressable>
+                <TouchableOpacity
+                  onPress={() => removeAttachment(index)}
+                  hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+                  style={styles.removeIconBtn}>
+                  <Text style={styles.removeBtnText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
         )}
       </View>
@@ -583,77 +472,27 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 13,
   },
-  previewContainer: {
-    width: '100%',
-  },
-  imageWrapper: {
-    width: '100%',
-    height: 180,
-    borderRadius: 12,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  fullWidthImage: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#f9f9f9',
-  },
-  zoomIcon: {
-    position: 'absolute',
-    bottom: 10,
-    right: 10,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  modalOverlay: {
+  previewContainerFlex: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
-  bottomSheet: {
-    backgroundColor: '#fff',
-    paddingBottom: 30,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-    marginBottom: 10,
-  },
-  sheetTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#1E293B',
-  },
-  optionBtn: {
+  attachmentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
-    marginBottom: 10,
+    gap: 8,
   },
-  optionIcon: {
+  thumb: {
     width: 44,
     height: 44,
     borderRadius: 10,
-    backgroundColor: '#E8F5E9',
+    backgroundColor: '#f1f5f9',
+  },
+  removeIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FEE2E2',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  optionText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#334155',
-    marginLeft: 15,
   },
   fileCard: {
     flexDirection: 'row',
@@ -690,10 +529,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748B',
     marginTop: 2,
-  },
-  removeBtn: {
-    alignItems: 'center',
-    paddingVertical: 8,
   },
   removeBtnText: {
     color: '#EF4444',

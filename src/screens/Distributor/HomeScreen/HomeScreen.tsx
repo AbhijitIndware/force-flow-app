@@ -26,10 +26,10 @@ import {
   Clock,
   ArrowRight,
   ChevronDown,
-  BookOpen,
 } from 'lucide-react-native';
 import {useAppSelector} from '../../../store/hook';
 import LoadingScreen from '../../../components/ui/LoadingScreen';
+import {NeedHelp} from '../../../components/SO/HomeScreen/NeedHelp';
 import moment from 'moment';
 import DateTimePicker, {
   DateTimePickerEvent,
@@ -42,6 +42,7 @@ import {
 } from '../../../features/base/distributor-api';
 import {useGetProfileDataQuery} from '../../../features/auth/auth';
 import {DistributorAppStackParamList} from '../../../types/Navigation';
+import EmptyState from '../../../components/ui/EmptyState';
 
 const {width} = Dimensions.get('window');
 
@@ -392,10 +393,7 @@ const DistributorHomeScreen = ({navigation}: Props) => {
             </View>
 
             {purchaseOrders.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Package size={32} color={C.textMuted} />
-                <Text style={styles.emptyText}>No purchase orders yet</Text>
-              </View>
+              <EmptyState compact icon={Package} message="No purchase orders yet" />
             ) : (
               purchaseOrders.map(po => (
                 <TouchableOpacity
@@ -444,10 +442,7 @@ const DistributorHomeScreen = ({navigation}: Props) => {
             </View>
 
             {deliveryNotes.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Truck size={32} color={C.textMuted} />
-                <Text style={styles.emptyText}>No delivery notes yet</Text>
-              </View>
+              <EmptyState compact icon={Truck} message="No delivery notes yet" />
             ) : (
               deliveryNotes.map(dn => (
                 <TouchableOpacity
@@ -490,24 +485,7 @@ const DistributorHomeScreen = ({navigation}: Props) => {
             )}
           </View>
 
-          <View style={[styles.container, {paddingTop: 20}]}>
-            <Text style={styles.SectionHeading}>Are you in a new store?</Text>
-            <View style={styles.newStoreCard}>
-              <TouchableOpacity
-                style={styles.listLink}
-                onPress={() => navigation.navigate('UserManualScreen')}>
-                <View style={styles.linkIconBox}>
-                  <BookOpen strokeWidth={1.8} color={Colors.white} size={18} />
-                </View>
-                <Text style={styles.listLinkText}>Check the user manual</Text>
-                <Ionicons
-                  name="chevron-forward-outline"
-                  size={16}
-                  color={Colors.gray}
-                />
-              </TouchableOpacity>
-            </View>
-          </View>
+          <NeedHelp navigation={navigation} />
 
           {/* ── Quick Links ── */}
           <View
@@ -559,24 +537,6 @@ const DistributorHomeScreen = ({navigation}: Props) => {
             </TouchableOpacity>
           </View>
 
-          {/* ── User Manual ── */}
-          {/* <View style={styles.manualSection}>
-            <View style={styles.manualCard}>
-              <TouchableOpacity
-                style={styles.listLink}
-                onPress={() => navigation.navigate('UserManualScreen')}>
-                <View style={styles.linkIconBox}>
-                  <BookOpen strokeWidth={1.8} color={Colors.white} size={18} />
-                </View>
-                <Text style={styles.listLinkText}>Check the user manual</Text>
-                <Ionicons
-                  name="chevron-forward-outline"
-                  size={16}
-                  color={Colors.gray}
-                />
-              </TouchableOpacity>
-            </View>
-          </View> */}
         </ScrollView>
       )}
     </SafeAreaView>

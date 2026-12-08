@@ -53,6 +53,7 @@ import {
   getSafeServerMessage,
   getUserFacingError,
 } from '../../../utils/errorMessage';
+import EmptyState from '../../../components/ui/EmptyState';
 
 type Props = NativeStackScreenProps<
   PromoterAppStackParamList,
@@ -686,7 +687,7 @@ const StockReturnScreen = ({navigation, route, mode}: Props & {mode: Mode}) => {
             );
           }}
           ListEmptyComponent={
-            <Text style={styles.empty}>No active stock items found.</Text>
+            <EmptyState message="No active stock items found" />
           }
         />
       )}
