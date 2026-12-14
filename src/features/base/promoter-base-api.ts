@@ -245,10 +245,11 @@ export const promoterBaseApi = createApi({
     }),
 
     // ─── DAILY SALES (replaces Count Stock for promoters / Team Leaders) ─────
+    // get / save live in salesforce_automation (past-day figures, limit_note).
     // The sheet for a store and date (both optional: today, first store).
     getDailySales: builder.query<RDailySales, {store?: string; date?: string}>({
       query: ({store, date}) => ({
-        url: '/method/salesforce_management.mobile_app_apis.promoter_app.daily_sales_api.get_daily_sales',
+        url: '/method/salesforce_automation.mobile_app_apis.promoter_app.daily_sales_api.get_daily_sales',
         method: 'GET',
         params: {
           ...(store ? {store} : {}),
@@ -261,7 +262,7 @@ export const promoterBaseApi = createApi({
     // qty 0 takes an item off the day. Reply data is the refreshed sheet.
     saveDailySales: builder.mutation<RDailySales, ISaveDailySales>({
       query: body => ({
-        url: '/method/salesforce_management.mobile_app_apis.promoter_app.daily_sales_api.save_daily_sales',
+        url: '/method/salesforce_automation.mobile_app_apis.promoter_app.daily_sales_api.save_daily_sales',
         method: 'POST',
         body,
       }),
@@ -280,13 +281,15 @@ export const promoterBaseApi = createApi({
     // ─── STOCK RECEIVED ──────────────────────────────────────────────────────
     recordStockReceived: builder.mutation<any, {
       store?: string;
+      // Date received, YYYY-MM-DD: today or earlier this month. Left out = today.
+      date?: string;
       items: {item_code: string; qty: number}[];
       remarks?: string;
       // 1 skips the server's 3-day repeat-delivery check.
       confirm_duplicate?: 0 | 1;
     }>({
       query: body => ({
-        url: '/method/salesforce_management.mobile_app_apis.promoter_app.stock_receipt_api.record_stock_received',
+        url: '/method/salesforce_automation.mobile_app_apis.promoter_app.stock_receipt_api.record_stock_received',
         method: 'POST',
         body,
       }),

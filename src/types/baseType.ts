@@ -3881,6 +3881,8 @@ export interface DailySalesItem {
   sold: number;
   /** The most this date can show (never counts can't-sell pieces) */
   max_sold: number;
+  /** Why max_sold is held back (shown under "up to"); null when it isn't */
+  limit_note?: string | null;
 }
 
 export interface DailySalesSheet {
@@ -3890,6 +3892,8 @@ export interface DailySalesSheet {
   can_edit: boolean;
   entry: {name: string; entered_by: string; at: string} | null;
   items: DailySalesItem[];
+  /** Shown under the Date box, e.g. "Stock as on 08-12-2026."; null for today */
+  note?: string | null;
   add_items: {item_code: string; item_name: string}[];
 }
 
