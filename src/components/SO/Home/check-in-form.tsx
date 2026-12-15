@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Text,
@@ -37,6 +37,8 @@ interface Props {
   scrollY: Animated.Value;
   storeList: { label: string; value: string }[];
   needsStoreImage?: boolean;
+  /** Bumped to open the selfie camera again (server said the photo is blank). */
+  retakeSelfie?: number;
 }
 
 const AddCheckInForm: React.FC<Props> = ({
@@ -46,11 +48,18 @@ const AddCheckInForm: React.FC<Props> = ({
   setFieldValue,
   scrollY,
   needsStoreImage,
+  retakeSelfie,
 }) => {
   const [cameraTarget, setCameraTarget] = useState<{
     fieldName: 'image' | 'store_image';
     cameraType: 'front' | 'back';
   } | null>(null);
+
+  useEffect(() => {
+    if (retakeSelfie) {
+      setCameraTarget({ fieldName: 'image', cameraType: 'front' });
+    }
+  }, [retakeSelfie]);
 
   const handleOpenCamera = (fieldName: 'image' | 'store_image', cameraType: 'front' | 'back') => () => {
     setCameraTarget({ fieldName, cameraType });

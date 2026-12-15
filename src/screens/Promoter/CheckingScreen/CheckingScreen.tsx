@@ -1,5 +1,6 @@
 /* eslint-disable react-native/no-inline-styles */
 import {
+  Alert,
   Dimensions,
   RefreshControl,
   SafeAreaView,
@@ -37,6 +38,7 @@ import {
   getUserFacingError,
   getSafeServerMessage,
   getServerBody,
+  getServerCode,
 } from '../../../utils/errorMessage';
 import { imageBaseUrl } from '../../../features/apiBaseUrl';
 import { useIsTeamLeader } from '../../../utils/roles';
@@ -111,6 +113,9 @@ const CheckingScreen = ({ navigation }: Props) => {
   // Only the first load blocks the screen; a search refetch keeps the form.
   const isDataLoading = locating || (isFetching && !data);
   const [promoterCheckin, { isLoading }] = usePromoterCheckinMutation();
+  // Blank selfie refused: the camera opens again and the new photo is sent.
+  const [retakeSelfie, setRetakeSelfie] = useState(0);
+  const [retakePending, setRetakePending] = useState(false);
 
   const formattedStartTime = data?.message?.data?.shift_assignment?.start_time
     ? moment(
@@ -212,6 +217,26 @@ const CheckingScreen = ({ navigation }: Props) => {
     const d = {...(body?.data ?? {}), ...body};
     const serverMsg = getSafeServerMessage(body?.message);
 
+    // The selfie shows nothing (camera covered): take it again, then the
+    // check-in goes again with the new photo.
+    if (getServerCode(resOrError) === 'blank_photo') {
+      setFieldValue('image', { mime: '', data: '' });
+      Alert.alert(
+        'Take the photo again',
+        serverMsg ?? 'The photo shows nothing. Please take the photo again.',
+        [
+          {
+            text: 'Open camera',
+            onPress: () => {
+              setRetakePending(true);
+              setRetakeSelfie(n => n + 1);
+            },
+          },
+        ],
+      );
+      return true;
+    }
+
     // Several stores possible: let the user pick one, then check in again.
     if (d.needs_store_choice && Array.isArray(d.available_stores)) {
       setServerStoreChoices(d.available_stores);
@@ -252,6 +277,14 @@ const CheckingScreen = ({ navigation }: Props) => {
     }
     return false;
   }
+
+  useEffect(() => {
+    if (retakePending && values.image?.data) {
+      setRetakePending(false);
+      handleSubmit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retakePending, values.image?.data]);
 
   useEffect(() => {
     if (!isTL) return;
@@ -312,6 +345,7 @@ const CheckingScreen = ({ navigation }: Props) => {
               endDate: formattedEndDate,
               shiftType: data?.message?.data?.shift_assignment?.shift_type,
             }}
+            retakeSelfie={retakeSelfie}
           />
 
           <TouchableOpacity

@@ -129,6 +129,12 @@ export function getServerErrorCode(resOrError: any): string | undefined {
   return getServerBody(resOrError)?.error_code;
 }
 
+// Check-in / check-out refusals carry `code` (e.g. "blank_photo",
+// "too_soon", "impossible_travel", "not_a_shop"); claims use `error_code`.
+export function getServerCode(resOrError: any): string | undefined {
+  return getServerBody(resOrError)?.code;
+}
+
 // Warnings Frappe attaches to a successful answer (`_server_messages`).
 // Only show these where the server's notes are meant for the user (stock
 // count); elsewhere they are internal and must be ignored.

@@ -388,8 +388,19 @@ const AddExpenseComponent = ({
     );
   };
 
+  // BILL_USED: the same bill is on another claim. The Add Expense form
+  // stays open with the server's message so another bill can be picked.
+  const billUsedMessage = (resOrError: any): string | undefined =>
+    getServerErrorCode(resOrError) === 'BILL_USED'
+      ? getSafeServerMessage(getServerBody(resOrError)?.message) ??
+        getUserFacingError(resOrError, 'This bill is already used in another claim.')
+      : undefined;
+
   // ── Step 2: Add Row ──
-  const handleAddLocalExpense = async (item: LocalExpenseItem) => {
+  // Resolves with `billUsed` when the form should stay open for another bill.
+  const handleAddLocalExpense = async (
+    item: LocalExpenseItem,
+  ): Promise<{billUsed?: string} | void> => {
     if (!claimId) {
       Toast.show({type: 'error', text1: 'Please create a draft first.'});
       return;
@@ -428,6 +439,10 @@ const AddExpenseComponent = ({
         rowRes?.message?.success === false
       ) {
         if (handleNotDraft(rowRes, 'This claim is no longer a draft.')) return;
+        const billUsed = billUsedMessage(rowRes);
+        if (billUsed) {
+          return {billUsed};
+        }
         Toast.show({
           type: 'error',
           text1:
@@ -442,6 +457,10 @@ const AddExpenseComponent = ({
       setTotal(prev => prev + item.amount);
     } catch (error: any) {
       if (handleNotDraft(error, 'This claim is no longer a draft.')) return;
+      const billUsed = billUsedMessage(error);
+      if (billUsed) {
+        return {billUsed};
+      }
       Toast.show({
         type: 'error',
         text1: getUserFacingError(error, 'Failed to add expense item'),

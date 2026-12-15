@@ -119,6 +119,10 @@ const DetailModal = ({
                   {record.status}
                 </Text>
               </View>
+              {/* Why the day came out this way (meeting, DA, "To check") */}
+              {record.note ? (
+                <Text style={modalStyles.dayNote}>{record.note}</Text>
+              ) : null}
             </View>
             <TouchableOpacity style={modalStyles.closeBtn} onPress={onClose}>
               <X size={16} color="#64748b" strokeWidth={2} />
@@ -439,6 +443,12 @@ const modalStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   divider: {height: 1, backgroundColor: '#F1F5F9', marginBottom: 4},
+  dayNote: {
+    fontFamily: Fonts.regular,
+    fontSize: 11,
+    lineHeight: 16,
+    color: '#475569',
+  },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'center',

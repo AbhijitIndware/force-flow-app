@@ -4,6 +4,7 @@ import {
   Text,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { useMemo, useRef, useState } from 'react';
 import { useFormik } from 'formik';
@@ -121,20 +122,19 @@ const AddMarketVisitScreen = ({
           actions.resetForm();
           navigation.navigate('PartnersScreen');
         } else {
-          Toast.show({
-            type: 'error',
-            text1: getSafeServerMessage(res.message.message) ?? 'Something went wrong',
-            position: 'top',
-          });
+          // Shown in full: e.g. a store named like a home or office.
+          Alert.alert(
+            'Store not added',
+            getSafeServerMessage(res?.message?.message) ??
+              'Something went wrong',
+          );
         }
         setLoading(false);
       } catch (error: any) {
-        Toast.show({
-          type: 'error',
-          text1: getUserFacingError(error, 'Internal Server Error'),
-          text2: 'Please try again later.',
-          position: 'top',
-        });
+        Alert.alert(
+          'Store not added',
+          getUserFacingError(error, 'Internal Server Error'),
+        );
         setLoading(false);
       }
     },

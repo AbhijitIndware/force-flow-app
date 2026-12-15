@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   Animated,
   Text,
@@ -47,6 +47,8 @@ interface Props {
     endDate: string;
     shiftType?: string;
   };
+  /** Bumped to open the camera again (server said the photo is blank). */
+  retakeSelfie?: number;
 }
 
 const AddCheckInForm: React.FC<Props> = ({
@@ -58,6 +60,7 @@ const AddCheckInForm: React.FC<Props> = ({
   storeSearch,
   setStoreSearch,
   shift,
+  retakeSelfie,
 }) => {
   const [reviewVisible, setReviewVisible] = useState(false);
   const imageError =
@@ -71,6 +74,11 @@ const AddCheckInForm: React.FC<Props> = ({
 
   // 📌 CAMERA HANDLER
   const handleOpenCamera = () => setCameraVisible(true);
+  useEffect(() => {
+    if (retakeSelfie) {
+      setCameraVisible(true);
+    }
+  }, [retakeSelfie]);
 
   return (
     <View>

@@ -266,9 +266,12 @@ const DailySalesScreen = ({navigation, route}: Props) => {
     if (overStock.length) {
       const lines = overStock.map(row => {
         const item = byCode[row.item_code];
-        return `${item?.item_name ?? row.item_code}: only ${Number(
-          item?.max_sold ?? 0,
-        )} in stock`;
+        const name = item?.item_name ?? row.item_code;
+        const max = Number(item?.max_sold ?? 0);
+        // The server's reason, when it gives one, says why "up to" is low.
+        return item?.limit_note
+          ? `${name}: up to ${max}. ${item.limit_note}`
+          : `${name}: only ${max} in stock`;
       });
       setNotice({
         tone: 'error',
@@ -278,7 +281,7 @@ const DailySalesScreen = ({navigation, route}: Props) => {
           '',
           isToday
             ? 'If more came in, record it in Receive Stock first. Nothing was saved.'
-            : 'If more came in before that day, ask your office to add the delivery with its date. Nothing was saved.',
+            : 'If more came in before that day, record it in Receive Stock with the date it came in. Nothing was saved.',
         ].join('\n'),
       });
       return;
@@ -500,6 +503,9 @@ const DailySalesScreen = ({navigation, route}: Props) => {
             ) : null}
           </View>
         </View>
+        {canEdit && item.limit_note ? (
+          <Text style={styles.limitNote}>{item.limit_note}</Text>
+        ) : null}
         <View style={styles.stats}>
           <View style={styles.stat}>
             <Text style={styles.statLabel} numberOfLines={1}>
@@ -616,6 +622,13 @@ const DailySalesScreen = ({navigation, route}: Props) => {
           </TouchableOpacity>
         </View>
       </View>
+      {sheet?.note ? (
+        // Sits under the Date box: same split as the row above.
+        <View style={styles.noteRow}>
+          <View style={{flex: 1.4}} />
+          <Text style={[styles.dateNote, {flex: 1}]}>{sheet.note}</Text>
+        </View>
+      ) : null}
 
       {sheet ? (
         <Text style={styles.entryLine}>
@@ -965,6 +978,26 @@ const styles = StyleSheet.create({
     color: Colors.gray,
     fontSize: 10,
     marginTop: 2,
+  },
+  limitNote: {
+    fontFamily: Fonts.regular,
+    color: '#B45309',
+    fontSize: 10,
+    marginTop: 4,
+    textAlign: 'right',
+  },
+  noteRow: {
+    flexDirection: 'row',
+    gap: 10,
+    backgroundColor: Colors.white,
+    paddingHorizontal: 16,
+    marginTop: -6,
+    paddingBottom: 8,
+  },
+  dateNote: {
+    fontFamily: Fonts.regular,
+    color: Colors.gray,
+    fontSize: 11,
   },
   itemMeta: {
     fontFamily: Fonts.regular,

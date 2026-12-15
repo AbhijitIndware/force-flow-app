@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Modal,
+  Platform,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -37,11 +38,17 @@ import {
 import { useCurrentLocation } from '../../../hooks/useCurrentLocation';
 
 import PageHeader from '../../../components/ui/PageHeader';
+import ResultModal, { ResultInfo } from '../../../components/ui/ResultModal';
 import LoadingScreen from '../../../components/ui/LoadingScreen';
 import ReusableDropdown from '../../../components/ui-lib/resusable-dropdown';
 import AddCheckInForm from '../../../components/SO/Home/check-in-form';
 import { imageBaseUrl } from '../../../features/apiBaseUrl';
-import { getUserFacingError, getSafeServerMessage } from '../../../utils/errorMessage';
+import {
+  getUserFacingError,
+  getSafeServerMessage,
+  getServerBody,
+  getServerCode,
+} from '../../../utils/errorMessage';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -73,6 +80,12 @@ const CheckInForm = ({ navigation }: Props) => {
   const [locationVerified, setLocationVerified] = useState(false);
   const [confirmModalVisible, setConfirmModalVisible] = useState(false);
   const [pendingPayload, setPendingPayload] = useState<any>(null);
+  // Blank selfie refused: the camera opens again, and the new photo goes
+  // back through the confirm step.
+  const [retakeSelfie, setRetakeSelfie] = useState(0);
+  const [retakePending, setRetakePending] = useState(false);
+  // The server's refusal, shown in full in a card.
+  const [refusal, setRefusal] = useState<ResultInfo | null>(null);
 
   const scrollY = useRef(new Animated.Value(0)).current;
   const dispatch = useAppDispatch();
@@ -257,21 +270,66 @@ const CheckInForm = ({ navigation }: Props) => {
         setLocationVerified(false);
         navigation.replace('AddSaleScreen');
       } else {
-        Toast.show({
-          type: 'error',
-          text1: getSafeServerMessage(res.message.message) ?? 'Something went wrong',
-        });
+        showRefusal(res, 'Something went wrong');
       }
     } catch (err: any) {
-      Toast.show({
-        type: 'error',
-        text1: getUserFacingError(err, 'Internal Server Error'),
-      });
+      showRefusal(err, 'Internal Server Error');
     } finally {
       setLoading(false);
       setConfirmModalVisible(false);
     }
   };
+
+  // The server's reason, in full: not a shop, too far from the last
+  // check-in, or a blank selfie (then the camera opens again).
+  const showRefusal = (resOrError: any, fallback: string) => {
+    const message =
+      getSafeServerMessage(getServerBody(resOrError)?.message) ??
+      getUserFacingError(resOrError, fallback);
+    const code = getServerCode(resOrError);
+    let info: ResultInfo;
+    if (code === 'blank_photo') {
+      setPendingPayload(null);
+      setFieldValue('image', { mime: '', data: '' });
+      info = {
+        tone: 'warning',
+        title: 'Take the photo again',
+        message,
+        buttonLabel: 'Cancel',
+        action: {
+          label: 'Open camera',
+          // After this card has closed (iOS can't open the camera over it).
+          onPress: () =>
+            setTimeout(() => {
+              setRetakePending(true);
+              setRetakeSelfie(n => n + 1);
+            }, 400),
+        },
+      };
+    } else {
+      info = {
+        tone: 'error',
+        title:
+          code === 'not_a_shop'
+            ? 'Not a shop'
+            : code === 'impossible_travel'
+            ? 'Check-in not possible'
+            : 'Check-in not done',
+        message,
+      };
+    }
+    // The confirm popup is closing; iOS can't open the next one meanwhile.
+    setTimeout(() => setRefusal(info), Platform.OS === 'ios' ? 400 : 0);
+  };
+
+  // The new selfie after a blank one: back to the confirm step.
+  useEffect(() => {
+    if (retakePending && values.image?.data) {
+      setRetakePending(false);
+      handleSubmit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retakePending, values.image?.data]);
 
   const dismissConfirmModal = () => {
     setConfirmModalVisible(false);
@@ -331,6 +389,7 @@ const CheckInForm = ({ navigation }: Props) => {
                 scrollY={scrollY}
                 storeList={storeDailyList}
                 needsStoreImage={storesWithoutImage.has(values.store)}
+                retakeSelfie={retakeSelfie}
               />
             ) : null}
           </ScrollView>
@@ -372,6 +431,7 @@ const CheckInForm = ({ navigation }: Props) => {
           </View>
         </>
       )}
+      <ResultModal result={refusal} onClose={() => setRefusal(null)} />
     </SafeAreaView>
   );
 };

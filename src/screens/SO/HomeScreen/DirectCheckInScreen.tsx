@@ -32,6 +32,8 @@ import {
 import {
   assertServerSuccess,
   getSafeServerMessage,
+  getServerBody,
+  getServerCode,
   getUserFacingError,
 } from '../../../utils/errorMessage';
 
@@ -73,7 +75,8 @@ const DirectCheckInScreen = ({ navigation }: Props) => {
     readLocation();
   }, [readLocation]);
 
-  const takeSelfie = () => {
+  // onTaken: used after a blank_photo refusal to send the check-in again.
+  const takeSelfie = (onTaken?: (picked: AttendanceImage) => void) => {
     launchCamera({ ...attendanceCameraOptions, cameraType: 'front' }, res => {
       if (res.didCancel) {return;}
       if (res.errorCode) {
@@ -85,20 +88,23 @@ const DirectCheckInScreen = ({ navigation }: Props) => {
         return;
       }
       const picked = getAttendanceImage(res.assets?.[0]);
-      if (picked.image) {setSelfie(picked.image);}
+      if (picked.image) {
+        setSelfie(picked.image);
+        onTaken?.(picked.image);
+      }
       else {Toast.show({ type: 'error', text1: picked.error });}
     });
   };
 
   const canSubmit = !!location && !!selfie && !!remarks.trim() && !isLoading;
 
-  const submit = async () => {
-    if (!location || !selfie || !remarks.trim()) {return;}
+  const submit = async (photo = selfie) => {
+    if (!location || !photo || !remarks.trim()) {return;}
     try {
       const res = assertServerSuccess(
         await checkIn({
           current_location: location,
-          image: selfie,
+          image: photo,
           remarks: remarks.trim(),
         }).unwrap(),
       );
@@ -108,11 +114,27 @@ const DirectCheckInScreen = ({ navigation }: Props) => {
       });
       navigation.goBack();
     } catch (err: any) {
-      setResult({
-        tone: 'error',
-        title: 'Check-in failed',
-        message: getUserFacingError(err, 'Could not check in. Please try again.'),
-      });
+      const message =
+        getSafeServerMessage(getServerBody(err)?.message) ??
+        getUserFacingError(err, 'Could not check in. Please try again.');
+      // The selfie shows nothing (camera covered): take it again and send.
+      if (getServerCode(err) === 'blank_photo') {
+        setSelfie(null);
+        setResult({
+          tone: 'warning',
+          title: 'Take the photo again',
+          message,
+          buttonLabel: 'Cancel',
+          action: {
+            label: 'Open camera',
+            // After this popup has closed (iOS can't open the camera over it).
+            onPress: () =>
+              setTimeout(() => takeSelfie(picked => submit(picked)), 400),
+          },
+        });
+        return;
+      }
+      setResult({ tone: 'error', title: 'Check-in failed', message });
     }
   };
 
@@ -156,13 +178,13 @@ const DirectCheckInScreen = ({ navigation }: Props) => {
               source={{ uri: `data:${selfie.mime};base64,${selfie.data}` }}
               style={styles.selfie}
             />
-            <TouchableOpacity style={styles.retake} onPress={takeSelfie}>
+            <TouchableOpacity style={styles.retake} onPress={() => takeSelfie()}>
               <Ionicons name="camera-reverse-outline" size={16} color={Colors.darkButton} />
               <Text style={styles.retakeText}>Retake</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <TouchableOpacity style={styles.cameraButton} onPress={takeSelfie}>
+          <TouchableOpacity style={styles.cameraButton} onPress={() => takeSelfie()}>
             <Ionicons name="camera-outline" size={28} color={Colors.darkButton} />
             <Text style={styles.cameraText}>Take a selfie</Text>
           </TouchableOpacity>
@@ -184,7 +206,7 @@ const DirectCheckInScreen = ({ navigation }: Props) => {
         <TouchableOpacity
           style={[styles.submit, !canSubmit && styles.submitDisabled]}
           disabled={!canSubmit}
-          onPress={submit}>
+          onPress={() => submit()}>
           {isLoading ? (
             <ActivityIndicator size="small" color={Colors.white} />
           ) : (

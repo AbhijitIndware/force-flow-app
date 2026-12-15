@@ -15,6 +15,7 @@ import {
 import Toast from 'react-native-toast-message';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import moment from 'moment';
+import DateTimePickerModal from 'react-native-modal-datetime-picker';
 
 import PageHeader from '../../../components/ui/PageHeader';
 import {
@@ -66,6 +67,9 @@ type Props = {
   route?: {params?: {store?: string; correct?: StockHistoryEntry}};
 };
 type Tab = 'record' | 'history';
+
+const API_DATE = 'YYYY-MM-DD';
+const todayStr = () => moment().format(API_DATE);
 type ReceivedRow = {item_code: string; qty: number};
 
 // An earlier delivery the server matched within its 3-day repeat check.
@@ -83,6 +87,9 @@ const StockReceivedScreen = ({navigation, route}: Props) => {
   const [store, setStore] = useState(route?.params?.store ?? '');
   const [search, setSearch] = useState('');
   const [remarks, setRemarks] = useState('');
+  // Date received: today, or an earlier day of this month.
+  const [receivedDate, setReceivedDate] = useState(todayStr);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   // The History entry being corrected; null while recording a new one.
   const [correcting, setCorrecting] = useState<StockHistoryEntry | null>(null);
@@ -223,6 +230,7 @@ const StockReceivedScreen = ({navigation, route}: Props) => {
   const finish = (savedSomething: boolean) => {
     setQuantities({});
     setRemarks('');
+    setReceivedDate(todayStr());
     setCorrecting(null);
     setFormError('');
     if (savedSomething) {
@@ -292,6 +300,7 @@ const StockReceivedScreen = ({navigation, route}: Props) => {
     try {
       const response = await recordStock({
         store: store || undefined,
+        date: receivedDate,
         items: rows,
         ...(remarks.trim() ? {remarks: remarks.trim()} : {}),
         ...(confirmDuplicate ? {confirm_duplicate: 1 as const} : {}),
@@ -405,7 +414,7 @@ const StockReceivedScreen = ({navigation, route}: Props) => {
       header: confirmHeader(
         correcting ? 'Receive Stock · Correction' : 'Receive Stock',
         storeName,
-        correcting?.posting_date,
+        correcting ? correcting.posting_date : receivedDate,
       ),
       subheader: correcting ? correctingLine(correcting) : undefined,
       rows: confirmRows,
@@ -559,25 +568,47 @@ const StockReceivedScreen = ({navigation, route}: Props) => {
         Enter goods delivered to your store.
       </Text>
       <View style={styles.storePicker}>
-        <ReusableDropdown
-          // The dropdown prefixes "Select ", so this reads "Select store".
-          placeholder="store"
-          data={storeOptions}
-          value={store}
-          onChange={value => {
-            setStore(value);
-            setQuantities({});
-          }}
-          // A correction stays on the entry's store.
-          disabled={!!correcting}
-          error={false}
-          field="label"
-          label="Store"
-          selectedLabel={
-            storeOptions.find(option => option.value === store)?.label ?? ''
-          }
-          marginBottom={0}
-        />
+        <View style={{flex: 1.4}}>
+          <ReusableDropdown
+            // The dropdown prefixes "Select ", so this reads "Select store".
+            placeholder="store"
+            data={storeOptions}
+            value={store}
+            onChange={value => {
+              setStore(value);
+              setQuantities({});
+            }}
+            // A correction stays on the entry's store.
+            disabled={!!correcting}
+            error={false}
+            field="label"
+            label="Store"
+            selectedLabel={
+              storeOptions.find(option => option.value === store)?.label ?? ''
+            }
+            marginBottom={0}
+          />
+        </View>
+        {/* A correction keeps its delivery's date, so no picker then. */}
+        {tab === 'record' && !correcting ? (
+          <View style={{flex: 1}}>
+            <Text style={styles.fieldLabel}>Date received</Text>
+            <TouchableOpacity
+              style={styles.dateButton}
+              onPress={() => setDatePickerOpen(true)}>
+              <Ionicons
+                name="calendar-outline"
+                size={15}
+                color={Colors.darkButton}
+              />
+              <Text style={styles.dateText}>
+                {receivedDate === todayStr()
+                  ? 'Today'
+                  : moment(receivedDate).format('DD MMM YYYY')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
       <View style={styles.tabs}>
         {(['record', 'history'] as Tab[]).map(value => (
@@ -605,6 +636,19 @@ const StockReceivedScreen = ({navigation, route}: Props) => {
           onCorrect={onCorrect}
         />
       )}
+      <DateTimePickerModal
+        isVisible={datePickerOpen}
+        mode="date"
+        date={moment(receivedDate).toDate()}
+        // Today or an earlier day of this month; the server refuses others.
+        minimumDate={moment().startOf('month').toDate()}
+        maximumDate={moment().toDate()}
+        onConfirm={picked => {
+          setDatePickerOpen(false);
+          setReceivedDate(moment(picked).format(API_DATE));
+        }}
+        onCancel={() => setDatePickerOpen(false)}
+      />
     </SafeAreaView>
   );
 };
@@ -620,9 +664,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   storePicker: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
     backgroundColor: Colors.white,
     paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  dateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: Colors.lightGray,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    height: 45,
+  },
+  dateText: {
+    fontFamily: Fonts.medium,
+    color: Colors.darkButton,
+    fontSize: 13,
   },
   tabs: {
     flexDirection: 'row',

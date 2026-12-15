@@ -1306,6 +1306,8 @@ export interface IAttendanceRecord {
   working_hours_formatted: string;
   first_check_in: string;
   last_check_out: string;
+  /** The day's note (meeting, DA, "To check: ..."); null when none */
+  note?: string | null;
 }
 
 export interface AttendanceRecord {
@@ -2538,7 +2540,14 @@ export interface IActivityCheckIn {
     mime: string;
     data: string;
   };
+  /** Team Meeting / Promoter Meet only; left out for other activities. */
+  meeting_mode?: MeetingMode;
 }
+
+export type MeetingMode = 'Offline' | 'Online';
+
+/** Activity types that ask Offline / Online before check-in. */
+export const MEETING_ACTIVITY_TYPES = ['Team Meeting', 'Promoter Meet'];
 
 export interface RActivityCheckIn {
   message: {
@@ -2554,6 +2563,9 @@ export interface RActivityCheckIn {
       needs_location_image?: boolean;
       check_in_time: string;
       remarks: string;
+      meeting_mode?: MeetingMode | null;
+      /** false for a meeting: it is not closed after 2 hours */
+      auto_checkout?: boolean;
     };
   }
 }
@@ -2583,6 +2595,9 @@ export interface RGetActivityCheckInStatus {
     needs_location_image?: boolean;
     activity_type: string | null;
     remarks: string | null;
+    meeting_mode?: MeetingMode | null;
+    /** false for a meeting: it is not closed after 2 hours */
+    auto_checkout?: boolean;
   };
 }
 
@@ -3881,6 +3896,8 @@ export interface DailySalesItem {
   sold: number;
   /** The most this date can show (never counts can't-sell pieces) */
   max_sold: number;
+  /** Why max_sold is held back (shown under "up to"); null when it isn't */
+  limit_note?: string | null;
 }
 
 export interface DailySalesSheet {
@@ -3890,6 +3907,8 @@ export interface DailySalesSheet {
   can_edit: boolean;
   entry: {name: string; entered_by: string; at: string} | null;
   items: DailySalesItem[];
+  /** Shown under the Date box, e.g. "Stock as on 08-12-2026."; null for today */
+  note?: string | null;
   add_items: {item_code: string; item_name: string}[];
 }
 
