@@ -1,4 +1,5 @@
 import {
+  ActivityIndicator,
   StyleSheet,
   Animated,
   TouchableOpacity,
@@ -6,7 +7,7 @@ import {
   Modal,
   View,
 } from 'react-native';
-import React, {useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Colors} from '../../../utils/colors';
 import Toast from 'react-native-toast-message';
 import {useFormik} from 'formik';
@@ -38,6 +39,9 @@ const AddExpenseModal = ({
   selectedDate,
 }: any) => {
   const scrollY = useRef(new Animated.Value(0)).current;
+  const [submitting, setSubmitting] = useState(false);
+  // The server's BILL_USED message: this bill is on another claim.
+  const [billError, setBillError] = useState('');
 
   const {
     values,
@@ -56,7 +60,8 @@ const AddExpenseModal = ({
     validationSchema: expenseItemSchema,
     onSubmit: async formValues => {
       // send all values to parent including attachment
-      onAddExpense({
+      setSubmitting(true);
+      const result = await onAddExpense({
         expense_type: formValues.claim_type,
         expense_date: formValues.date || selectedDate,
         custom_claim_description: formValues.description,
@@ -70,7 +75,15 @@ const AddExpenseModal = ({
         mobile_number: formValues.mobile_number,
         incidental_bill_month: formValues.incidental_bill_month,
         is_self_arranged_stay: formValues.is_self_arranged_stay,
-      });
+      }).finally(() => setSubmitting(false));
+
+      // Bill already used in another claim: keep what was typed, drop the
+      // bill and say why, so another bill can be picked.
+      if (result?.billUsed) {
+        setFieldValue('attachment', null);
+        setBillError(result.billUsed);
+        return;
+      }
 
       // Toast.show({
       //   type: 'success',
@@ -79,9 +92,17 @@ const AddExpenseModal = ({
       // });
 
       resetForm();
+      setBillError('');
       onClose();
     },
   });
+
+  // A new bill picked: the old message no longer applies.
+  useEffect(() => {
+    if (values.attachment) {
+      setBillError('');
+    }
+  }, [values.attachment]);
   return (
     <Modal visible={visible} transparent animationType="slide">
       <View style={styles.modalWrapper}>
@@ -89,7 +110,10 @@ const AddExpenseModal = ({
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Add Expense</Text>
             <TouchableOpacity
-              onPress={onClose}
+              onPress={() => {
+                setBillError('');
+                onClose();
+              }}
               style={styles.headerCloseBtn}
               hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
               accessibilityRole="button"
@@ -110,10 +134,18 @@ const AddExpenseModal = ({
             scrollY={scrollY}
           />
 
+          {billError ? (
+            <Text style={styles.billError}>{billError}</Text>
+          ) : null}
           <TouchableOpacity
-            style={styles.submitBtn}
+            style={[styles.submitBtn, submitting && styles.submitBusy]}
+            disabled={submitting}
             onPress={() => handleSubmit()}>
-            <Text style={styles.submitText}>+ Add Expense</Text>
+            {submitting ? (
+              <ActivityIndicator color={Colors.white} />
+            ) : (
+              <Text style={styles.submitText}>+ Add Expense</Text>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -162,4 +194,11 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   submitText: {color: Colors.white, fontSize: 16, fontWeight: 'bold'},
+  submitBusy: {opacity: 0.7},
+  billError: {
+    color: '#B91C1C',
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 10,
+  },
 });

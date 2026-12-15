@@ -35,6 +35,8 @@ interface HeaderSectionProps {
   isStartingPjp: boolean;
   handleStartPjp: (isOvernight?: boolean) => void;
   handleCheckOut: () => void;
+  /** Seconds before store check-out is allowed (server said "too_soon") */
+  checkoutWaitSeconds?: number;
   isLoading: boolean;
   isDisabled: boolean;
   errorMessage: string;
@@ -76,6 +78,7 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
   isStartingPjp,
   handleStartPjp,
   handleCheckOut,
+  checkoutWaitSeconds = 0,
   isLoading,
   isDisabled,
   errorMessage,
@@ -462,11 +465,18 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                 <>
                   {can('END_STORE_CHECKOUT') && (
                     <TouchableOpacity
-                      style={styles.checkinButton}
+                      style={[
+                        styles.checkinButton,
+                        checkoutWaitSeconds > 0 && { opacity: 0.6 },
+                      ]}
                       onPress={handleCheckOut}
-                      disabled={isLoading}>
+                      disabled={isLoading || checkoutWaitSeconds > 0}>
                       <Text style={styles.checkinButtonText}>
-                        {isLoading ? 'Store Checking Out...' : 'Store Check Out'}
+                        {isLoading
+                          ? 'Store Checking Out...'
+                          : checkoutWaitSeconds > 0
+                          ? `Store Check Out in ${checkoutWaitSeconds}s`
+                          : 'Store Check Out'}
                       </Text>
                       {isLoading ? (
                         <ActivityIndicator size="small" color={Colors.white} />
@@ -567,6 +577,9 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                               color: '#fff',
                             }}>
                             {activityStatusData?.message?.activity_type}
+                            {activityStatusData?.message?.meeting_mode
+                              ? ` · ${activityStatusData.message.meeting_mode}`
+                              : ''}
                           </Text>
                         </View>
                       )}
@@ -600,6 +613,33 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                         </View>
                       )}
                     </View>
+                    {/* A meeting is not closed after 2 hours. */}
+                    {activityStatusData?.message?.auto_checkout === false && (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-start',
+                          gap: 5,
+                          marginTop: 8,
+                        }}>
+                        <Ionicons
+                          name="information-circle-outline"
+                          size={13}
+                          color="#fff"
+                          style={{ marginTop: 1 }}
+                        />
+                        <Text
+                          style={{
+                            flex: 1,
+                            fontSize: 11,
+                            fontFamily: Fonts.medium,
+                            color: '#fff',
+                          }}>
+                          Check out when the meeting ends - it is not closed
+                          automatically.
+                        </Text>
+                      </View>
+                    )}
                   </View>
 
                   {/* Activity Check-Out button */}

@@ -1682,9 +1682,11 @@ export const baseApi = createApi({
     // Activity C — Check-In (Activity)
     // Validates geofence, uploads selfie, logs check-in, creates "Present" Attendance in HRMS.
     // Auto-checkout at 11:50 PM if employee forgets to check out.
+    // Check-in and status live in salesforce_automation (meeting_mode,
+    // auto_checkout).
     activityCheckIn: builder.mutation<RActivityCheckIn, IActivityCheckIn>({
       query: body => ({
-        url: '/method/salesforce_management.mobile_app_apis.pjp_apis.activity_attendance_api.mobile_activity_checkin',
+        url: '/method/salesforce_automation.mobile_app_apis.pjp_apis.activity_attendance_api.mobile_activity_checkin',
         method: 'POST',
         body,
       }),
@@ -1704,7 +1706,7 @@ export const baseApi = createApi({
     // Returns current check-in state for the employee (checked in or not).
     getActivityCheckInStatus: builder.query<RGetActivityCheckInStatus, void>({
       query: () => ({
-        url: '/method/salesforce_management.mobile_app_apis.pjp_apis.activity_attendance_api.get_activity_checkin_status',
+        url: '/method/salesforce_automation.mobile_app_apis.pjp_apis.activity_attendance_api.get_activity_checkin_status',
         method: 'GET',
       }),
       providesTags: ['Activity'],

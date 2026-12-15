@@ -300,19 +300,24 @@ const AddStoreScreen = ({navigation, route}: Props) => {
             navigation.goBack();
           }
         } else {
-          Toast.show({
-            type: 'error',
-            text1: getSafeServerMessage(res.message.message) ?? 'Something went wrong',
-            position: 'top',
+          // Shown in full: e.g. a store named like a home or office is
+          // refused with a few lines on what to do instead.
+          setResult({
+            tone: 'error',
+            title: storeId ? 'Store not updated' : 'Store not added',
+            message:
+              getSafeServerMessage(res?.message?.message) ??
+              'Something went wrong',
           });
         }
         // setLoading(false);
       } catch (error: any) {
-        Toast.show({
-          type: 'error',
-          // Shown as it is, e.g. the office setting that blocks a change.
-          text1: getUserFacingError(error, 'Internal Server Error'),
-          position: 'top',
+        // Shown in full, as it is: e.g. a store named like a home or office,
+        // or the office setting that blocks a change.
+        setResult({
+          tone: 'error',
+          title: storeId ? 'Store not updated' : 'Store not added',
+          message: getUserFacingError(error, 'Internal Server Error'),
         });
         // setLoading(false);
       } finally {
@@ -864,9 +869,10 @@ const AddStoreScreen = ({navigation, route}: Props) => {
         result={result}
         onClose={() => {
           // "Later" (or back) leaves the screen; "Edit PJP" has already
-          // navigated to the PJP.
+          // navigated to the PJP. A refusal stays, so the name can be fixed.
+          const refused = result?.tone === 'error';
           setResult(null);
-          if (!openedPjp.current) navigation.goBack();
+          if (!refused && !openedPjp.current) navigation.goBack();
           openedPjp.current = false;
         }}
       />

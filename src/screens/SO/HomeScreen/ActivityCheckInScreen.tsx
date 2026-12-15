@@ -36,7 +36,16 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SoAppStackParamList } from '../../../types/Navigation';
 import ReusableDropdown from '../../../components/ui-lib/resusable-dropdown';
 import { launchCamera } from '../../../utils/launchCamera';
-import { getUserFacingError, getSafeServerMessage } from '../../../utils/errorMessage';
+import {
+  getUserFacingError,
+  getSafeServerMessage,
+  getServerBody,
+  getServerCode,
+} from '../../../utils/errorMessage';
+import {
+  MEETING_ACTIVITY_TYPES,
+  MeetingMode,
+} from '../../../types/baseType';
 import { attendanceCameraOptions, getAttendanceImage } from '../../../utils/attendanceImage';
 
 type NavigationProp = NativeStackNavigationProp<
@@ -58,6 +67,9 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
   const [locationName, setLocationName] = useState('');
   const [activityTypeSearch, setActivityTypeSearch] = useState('');
   const [locationDetail, setLocationDetail] = useState('');
+  // Team Meeting / Promoter Meet: in person or online (required).
+  const [meetingMode, setMeetingMode] = useState<MeetingMode | null>(null);
+  const isMeeting = MEETING_ACTIVITY_TYPES.includes(locationName);
 
   // ── Queries / Mutations ───────────────────────────────────────────────────────
   const [checkIn] = useActivityCheckInMutation();
@@ -96,7 +108,10 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
     )
     : [];
 
-  const handleTakeSelfie = async () => {
+  // onTaken: used after a blank_photo refusal to send the check-in again.
+  const handleTakeSelfie = async (
+    onTaken?: (picked: { mime: string; data: string }) => void,
+  ) => {
     launchCamera(
       { ...attendanceCameraOptions, cameraType: 'front' },
       response => {
@@ -109,6 +124,7 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
           const result = getAttendanceImage(response.assets[0]);
           if (result.image) {
             setImage(result.image);
+            onTaken?.(result.image);
           } else {
             Toast.show({ type: 'error', text1: result.error });
           }
@@ -138,12 +154,19 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
     );
   };
 
-  const handleConfirmCheckIn = async () => {
+  const handleConfirmCheckIn = async (selfie = image) => {
     if (!locationName || !selectedLocation) {
       Toast.show({ type: 'error', text1: 'Please select a planned activity' });
       return;
     }
-    if (!image) {
+    if (isMeeting && !meetingMode) {
+      Toast.show({
+        type: 'error',
+        text1: 'Choose Offline or Online for the meeting.',
+      });
+      return;
+    }
+    if (!selfie) {
       Toast.show({ type: 'error', text1: 'Please take a selfie' });
       return;
     }
@@ -185,27 +208,49 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
         remarks: locationDetail,
         image: image as { mime: string; data: string },
         location_image: locationImage ? locationImage : undefined,
+        // Only for a meeting; every other activity leaves it out.
+        ...(isMeeting && meetingMode ? { meeting_mode: meetingMode } : {}),
       }).unwrap();
 
       if (res?.message?.success) {
-        Toast.show({ type: 'success', text1: 'Activity check-in successful!' });
+        Toast.show({
+          type: 'success',
+          text1:
+            getSafeServerMessage(res.message.message) ??
+            'Activity check-in successful!',
+        });
         setConfirmModalVisible(false);
         navigation.goBack();
       } else if (!res?.message?.success) {
-        Alert.alert('Check-In Failed', getSafeServerMessage(res?.message?.message) ?? "Something went wrong");
-        Toast.show({ type: 'error', text1: getSafeServerMessage(res?.message?.message) ?? 'Check-In Failed' });
+        showRefusal(res, 'Something went wrong');
       }
     } catch (error: any) {
-      const errMsg =
-        getUserFacingError(error, 'Failed to check in');
-      Toast.show({
-        type: 'error',
-        text1: errMsg,
-      });
+      showRefusal(error, 'Failed to check in');
     } finally {
       setIsSubmitting(false);
       setConfirmModalVisible(false);
     }
+  };
+
+  // The server's refusal, as it says it. A blank selfie (camera covered)
+  // opens the camera again, and the new photo goes through the same
+  // confirm step.
+  const showRefusal = (resOrError: any, fallback: string) => {
+    const body = getServerBody(resOrError);
+    const message =
+      getSafeServerMessage(body?.message) ??
+      getUserFacingError(resOrError, fallback);
+    if (getServerCode(resOrError) === 'blank_photo') {
+      setImage(null);
+      Alert.alert('Take the photo again', message, [
+        {
+          text: 'Open camera',
+          onPress: () => handleTakeSelfie(picked => handleConfirmCheckIn(picked)),
+        },
+      ]);
+      return;
+    }
+    Alert.alert('Check-In Failed', message);
   };
 
   return (
@@ -238,6 +283,9 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
               onChange={(item: any) => {
                 try {
                   const parsed = JSON.parse(item);
+                  if (parsed.type !== locationName) {
+                    setMeetingMode(null);
+                  }
                   setLocationName(parsed.type);
                   setSelectedLocation(parsed.location);
                   setNeedsLocationImage(!!parsed.needs_location_image);
@@ -250,6 +298,35 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
               setSearchText={setActivityTypeSearch}
               marginBottom={0}
             />
+
+            {isMeeting ? (
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>
+                  Meeting <Text style={{ color: '#B91C1C' }}>*</Text>
+                </Text>
+                <View style={styles.modeRow}>
+                  {(
+                    [
+                      { value: 'Offline', label: 'Offline (in person)' },
+                      { value: 'Online', label: 'Online' },
+                    ] as { value: MeetingMode; label: string }[]
+                  ).map(option => {
+                    const active = meetingMode === option.value;
+                    return (
+                      <TouchableOpacity
+                        key={option.value}
+                        style={[styles.modeOption, active && styles.modeOptionActive]}
+                        onPress={() => setMeetingMode(option.value)}>
+                        <Text
+                          style={[styles.modeText, active && styles.modeTextActive]}>
+                          {option.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
 
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Remarks {locationName ? `for ${locationName}` : ''}</Text>
@@ -271,7 +348,7 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
 
               <TouchableOpacity
                 style={styles.cameraBtn}
-                onPress={handleTakeSelfie}>
+                onPress={() => handleTakeSelfie()}>
                 {image ? (
                   <Image
                     source={{ uri: `data:${image.mime};base64,${image.data}` }}
@@ -330,6 +407,15 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
                 <Text style={modalStyles.value}>{locationName}</Text>
               </View>
 
+              {isMeeting && meetingMode ? (
+                <View style={modalStyles.row}>
+                  <Text style={modalStyles.label}>Meeting</Text>
+                  <Text style={modalStyles.value}>
+                    {meetingMode === 'Offline' ? 'Offline (in person)' : 'Online'}
+                  </Text>
+                </View>
+              ) : null}
+
               <View style={modalStyles.row}>
                 <Text style={modalStyles.label}>Activity Location</Text>
                 <Text style={modalStyles.value}>{selectedLocation}</Text>
@@ -380,7 +466,7 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
               styles.submitBtn,
               isGetLocation && { opacity: 0.7 },
             ]}
-            onPress={handleConfirmCheckIn}
+            onPress={() => handleConfirmCheckIn()}
             disabled={isGetLocation}>
             {isGetLocation ? (
               <ActivityIndicator color={Colors.white} />
@@ -494,6 +580,31 @@ const styles = StyleSheet.create({
     fontSize: Size.sm,
     color: Colors.white,
   }, inputGroup: {},
+  modeRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  modeOption: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.inputBorder,
+    backgroundColor: Colors.white,
+  },
+  modeOptionActive: {
+    borderColor: Colors.darkButton,
+    backgroundColor: Colors.darkButton,
+  },
+  modeText: {
+    fontFamily: Fonts.medium,
+    fontSize: Size.xs,
+    color: Colors.darkButton,
+  },
+  modeTextActive: {
+    color: Colors.white,
+  },
   label: {
     fontFamily: Fonts.medium,
     fontSize: Size.xs,

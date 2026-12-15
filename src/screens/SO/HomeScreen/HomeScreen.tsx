@@ -57,6 +57,8 @@ import {useGetProfileDataQuery} from '../../../features/auth/auth';
 import {
   getUserFacingError,
   getSafeServerMessage,
+  getServerBody,
+  getServerCode,
   isServerSuccess,
 } from '../../../utils/errorMessage';
 import ResultModal from '../../../components/ui/ResultModal';
@@ -266,6 +268,27 @@ const HomeScreen = ({navigation}: Props) => {
   const [activityCheckOut, {isLoading: isActivityCheckingOut}] =
     useActivityCheckOutMutation();
 
+  // Store check-out is refused in the first minute after check-in
+  // ("too_soon" with wait_seconds): count down and keep the button off.
+  const [checkoutReadyAt, setCheckoutReadyAt] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(Date.now());
+  useEffect(() => {
+    if (!checkoutReadyAt) {
+      return;
+    }
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now >= checkoutReadyAt) {
+        setCheckoutReadyAt(null);
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [checkoutReadyAt]);
+  const checkoutWaitSeconds = checkoutReadyAt
+    ? Math.max(0, Math.ceil((checkoutReadyAt - nowMs) / 1000))
+    : 0;
+
   // ── Derived values ───────────────────────────────────────────────────────────
   const pjpState = pjpWorkflowData?.message.data?.current_state;
   const pjpActions = pjpWorkflowData?.message.data?.allowed_actions ?? [];
@@ -274,6 +297,31 @@ const HomeScreen = ({navigation}: Props) => {
   const activeStoreId = pjpWorkflowData?.message.data?.active_store_id;
   const lateCheckInInfo = pjpWorkflowData?.message?.data?.late_checkin_info;
   const liveWorkingHours = pjpWorkflowData?.message?.data?.live_working_hours;
+
+  // The open visit's check-in time ("HH:mm:ss", today). Check-out is not
+  // allowed in its first minute, so the button waits that out without
+  // having to be refused first.
+  const storeCheckInTime =
+    pjpWorkflowData?.message?.data?.pjp_data?.store_times?.find(
+      t => t.store === activeStoreId && !t.check_out_time,
+    )?.check_in_time;
+  useEffect(() => {
+    if (pjpState !== 'STORE_CHECKED_IN' || !storeCheckInTime) {
+      return;
+    }
+    const checkedIn = moment(storeCheckInTime, 'HH:mm:ss.SSSSS');
+    if (!checkedIn.isValid()) {
+      return;
+    }
+    const readyAt = checkedIn.valueOf() + 60 * 1000;
+    const left = readyAt - Date.now();
+    // Only a check-in in the last minute; anything else (another day,
+    // phone clock off) is left to the server.
+    if (left > 0 && left <= 60 * 1000) {
+      setNowMs(Date.now());
+      setCheckoutReadyAt(prev => Math.max(prev ?? 0, readyAt));
+    }
+  }, [pjpState, storeCheckInTime]);
   const isOvernightOutstationJourney =
     pjpWorkflowData?.message?.data?.pjp_data?.pjp_details
       ?.is_overnight_outstation_journey === 1;
@@ -403,20 +451,42 @@ const HomeScreen = ({navigation}: Props) => {
         setSelectedStoreValue(null);
         setCheckoutPayload(null);
       } else {
-        Toast.show({
-          type: 'error',
-          text1:
-            getSafeServerMessage(res?.message?.message) ?? 'Check-out failed',
-          position: 'top',
-        });
+        showCheckoutRefusal(res, 'Check-out failed');
       }
     } catch (err: any) {
-      Toast.show({
-        type: 'error',
-        text1: `❌ ${err?.message || 'Internal Server Error'}`,
-        position: 'top',
-      });
+      showCheckoutRefusal(err, 'Check-out failed');
     }
+  };
+
+  // The visit stays checked in; on "too_soon" the button waits it out.
+  const showCheckoutRefusal = (resOrError: any, fallback: string) => {
+    // TEMP (debug builds only): the raw check-out reply, to see why it fails.
+    if (__DEV__) {
+      console.log(
+        'CHECKOUT_DEBUG',
+        JSON.stringify({
+          status: resOrError?.status,
+          data: resOrError?.data ?? resOrError,
+        }).slice(0, 2000),
+      );
+    }
+    const body = getServerBody(resOrError);
+    // Read from the body or its `data`, whichever the server used.
+    const code = getServerCode(resOrError) ?? body?.data?.code;
+    if (code === 'too_soon') {
+      const wait = Number(body?.wait_seconds ?? body?.data?.wait_seconds);
+      if (wait > 0) {
+        setNowMs(Date.now());
+        setCheckoutReadyAt(Date.now() + wait * 1000);
+      }
+    }
+    Toast.show({
+      type: 'error',
+      text1:
+        getSafeServerMessage(body?.message) ??
+        getUserFacingError(resOrError, fallback),
+      position: 'top',
+    });
   };
 
   // ── Start PJP ────────────────────────────────────────────────────────────────
@@ -584,6 +654,7 @@ const HomeScreen = ({navigation}: Props) => {
             isStartingPjp={isStartingPjp}
             handleStartPjp={handleStartPjp}
             handleCheckOut={handleCheckOut}
+            checkoutWaitSeconds={checkoutWaitSeconds}
             isLoading={isCheckingOut}
             isDisabled={isDisabled}
             errorMessage={errorMessage}
