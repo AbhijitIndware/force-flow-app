@@ -83,8 +83,8 @@ android {
         applicationId "com.forceflow"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 29
-        versionName "7.3.0"
+        versionCode 30
+        versionName "7.4.0"
     }
     signingConfigs {
         debug {
