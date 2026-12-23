@@ -30,7 +30,12 @@ import {
   requestFCMPermission,
   onFcmTokenRefresh,
 } from './src/utils/fcm';
-import {navigationRef, navigate} from './src/utils/navigationRef';
+import {
+  navigationRef,
+  navigate,
+  flushPendingNavigation,
+} from './src/utils/navigationRef';
+import {openStoreApprovalNotification} from './src/utils/storeApprovalNotification';
 import {fcmApi} from './src/features/fcm/fccm-api';
 import {restoreSession} from './src/features/auth/auth';
 import {loadSecureSession} from './src/utils/secureStorage';
@@ -41,6 +46,10 @@ import {baseApi} from './src/features/base/base-api';
 function refreshHolidayWork(data?: Record<string, any>) {
   if (data?.type === 'holiday_work' || data?.type === 'holiday_work_status') {
     store.dispatch(baseApi.util.invalidateTags(['HolidayWork', 'PJP']));
+  }
+  // Store approval: the RSM's count and the store's status change.
+  if (data?.type === 'store_approval') {
+    store.dispatch(baseApi.util.invalidateTags(['StoreApproval', 'Store']));
   }
 }
 
@@ -78,6 +87,9 @@ function handleNotificationPress(data: Record<string, any>) {
       break;
     case 'leave_application_status':
       navigate('LeaveScreen');
+      break;
+    case 'store_approval':
+      openStoreApprovalNotification(data);
       break;
     default:
       navigate('NotificationListScreen');
@@ -196,7 +208,11 @@ function App(): React.JSX.Element {
                 />
                 <NavigationContainer
                   ref={navigationRef}
-                  onReady={() => BootSplash.hide({fade: true})}>
+                  onReady={() => {
+                    BootSplash.hide({fade: true});
+                    // A notification tapped while the app was closed.
+                    flushPendingNavigation();
+                  }}>
                   <StatusBar
                     barStyle={isDarkMode ? 'light-content' : 'dark-content'}
                   />

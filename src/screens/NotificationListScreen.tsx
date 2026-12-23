@@ -26,6 +26,7 @@ import {navigate} from '../utils/navigationRef';
 import {store} from '../store/store';
 import {baseApi} from '../features/base/base-api';
 import { BellOff } from 'lucide-react-native';
+import {openStoreApprovalNotification} from '../utils/storeApprovalNotification';
 import EmptyState from '../components/ui/EmptyState';
 
 function getRelativeTime(creation: string): string {
@@ -59,6 +60,8 @@ function getIconForType(type: string): string {
     case 'leave_application':
     case 'leave_application_status':
       return 'calendar';
+    case 'store_approval':
+      return 'shopping-bag';
     default:
       return 'bell';
   }
@@ -99,6 +102,9 @@ function handleNotificationTap(item: ApiNotificationItem) {
       break;
     case 'leave_application_status':
       navigate('LeaveScreen');
+      break;
+    case 'store_approval':
+      openStoreApprovalNotification(item.payload);
       break;
     default:
       navigate('NotificationListScreen');

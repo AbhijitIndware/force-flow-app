@@ -9,7 +9,8 @@ type StoreLike = {
   rejection_reason?: string | null;
 };
 
-/** "Waiting for RSM approval" / "Rejected by RSM"; nothing when Approved. */
+/** "Waiting for RSM approval" / "Edited - RSM to check" / "Rejected by RSM";
+ *  nothing when Approved. */
 export const StoreApprovalBadge = ({
   store,
   small,
@@ -28,7 +29,13 @@ export const StoreApprovalBadge = ({
         {backgroundColor: b.bg, borderColor: b.border},
       ]}>
       <Ionicons
-        name={status === 'Pending' ? 'time-outline' : 'close-circle-outline'}
+        name={
+          status === 'Pending'
+            ? 'time-outline'
+            : status === 'Edited'
+            ? 'create-outline'
+            : 'close-circle-outline'
+        }
         size={small ? 11 : 13}
         color={b.fg}
       />
@@ -40,8 +47,9 @@ export const StoreApprovalBadge = ({
 };
 
 /**
- * Pending: a line saying it can't be used yet. Rejected: the RSM's reason and
- * an Edit button (saving sends it back to the RSM). Nothing when Approved.
+ * Pending: a line saying it can't be used yet. Edited: still usable, the RSM
+ * will check the change. Rejected: the RSM's reason and an Edit button (saving
+ * sends it back to the RSM). Nothing when Approved.
  */
 export const StoreApprovalNotice = ({
   store,
@@ -68,6 +76,11 @@ export const StoreApprovalNotice = ({
           <Text style={[styles.noticeText, {color: b.fg}]}>
             Your RSM has to approve this store before it can be used for a
             PJP, check-in or order.
+          </Text>
+        ) : status === 'Edited' ? (
+          <Text style={[styles.noticeText, {color: b.fg}]}>
+            The change is saved and the store can still be used. Your RSM
+            will check it.
           </Text>
         ) : (
           <>

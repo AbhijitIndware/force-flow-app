@@ -69,11 +69,14 @@ const APPROVE_EDITABLE_FIELDS = [
   'gst_no',
   'pan_no',
   'distributor',
+  'start_time',
+  'end_time',
   'weekly_off',
 ] as const;
 
-// No new photo is asked for when the RSM approves: the creator's stays.
-const approveStoreSchema = storeSchema.omit(['store_image']);
+// Update Store and the RSM's check: a new photo is optional (the current one
+// stays). Create Store still needs one.
+const noPhotoSchema = storeSchema.omit(['store_image']);
 
 const {width} = Dimensions.get('window');
 const transformList = (arr: {name: string}[] = []) => {
@@ -158,6 +161,9 @@ const mapStoreDetailToForm = (detail: StoreDataById): any => {
     distributor: detail.distributor ?? '',
     address: detail.address ?? '',
     weekly_off: detail.weekly_off ?? '',
+    // null, not '', when unset: '' would look like a change to the server.
+    start_time: detail.start_time || null,
+    end_time: detail.end_time || null,
     beat: detail.beat ?? '',
     created_by_employee: detail.created_by_employee ?? '',
     created_by_employee_name: detail.created_by_employee_name ?? '',
@@ -252,7 +258,7 @@ const AddStoreScreen = ({navigation, route}: Props) => {
     setValues,
   } = useFormik({
     initialValues: initialValues,
-    validationSchema: isApprove ? approveStoreSchema : storeSchema,
+    validationSchema: isApprove || storeId ? noPhotoSchema : storeSchema,
     enableReinitialize: true, // 👈 important
     onSubmit: async (formValues, actions) => {
       if (isApprove && approveStore) {
@@ -277,7 +283,7 @@ const AddStoreScreen = ({navigation, route}: Props) => {
           // }
         }
 
-        if (!formValues.store_image) return;
+        if (!storeId && !formValues.store_image) return;
 
         let value = {
           ...formValues,
@@ -290,9 +296,12 @@ const AddStoreScreen = ({navigation, route}: Props) => {
         let res;
 
         if (storeId) {
+          // No new photo: leave it out, so the current one stays.
+          const {store_image, ...rest} = formValues;
           res = await updateStore({
             data: {
-              ...formValues,
+              ...rest,
+              ...(store_image ? {store_image} : {}),
               name: storeId,
             } as IUpdateStorePayload['data'],
           }).unwrap();
@@ -411,12 +420,6 @@ const AddStoreScreen = ({navigation, route}: Props) => {
   // RSM: start from the store as it was sent for approval.
   useEffect(() => {
     if (!approveStore) return;
-    setListConfig(prev => ({
-      ...prev,
-      distributor: {...prev.distributor, search: approveStore.distributor || ''},
-      type: {...prev.type, search: approveStore.store_type || ''},
-      category: {...prev.category, search: approveStore.store_category || ''},
-    }));
     setInitialValues({
       ...initial,
       ...mapStoreDetailToForm(approveStore as unknown as StoreDataById),
@@ -494,7 +497,14 @@ const AddStoreScreen = ({navigation, route}: Props) => {
     },
     // Not when the RSM checks a store: the address etc. would be replaced
     // by the geocoded ones and look like the RSM's changes.
-    {skip: isApprove || !values.map_location || values.map_location === ''},
+    // On Update Store, only after a new location is fetched: run on opening,
+    // it rewrites address / PIN and the store would look edited.
+    {
+      skip:
+        isApprove ||
+        !values.map_location ||
+        (!!storeId && values.map_location === initialValues.map_location),
+    },
   );
 
   // Moved transform functions outside component
@@ -651,15 +661,20 @@ const AddStoreScreen = ({navigation, route}: Props) => {
     }
   }, [typeData]);
 
+  // Categories belong to a store type: another type starts a fresh list.
+  const categoryListType = useRef('');
   useEffect(() => {
     if (categoryData?.message?.data) {
       const newData = transformList(categoryData.message.data);
+      const newType = categoryListType.current !== values.store_type;
+      categoryListType.current = values.store_type;
 
       setStoreCategoryListData(prev => {
         let merged = [];
         if (
-          listConfig.category.search !== '' &&
-          listConfig.category.page === 1
+          newType ||
+          (listConfig.category.search !== '' &&
+            listConfig.category.page === 1)
         ) {
           merged = newData;
         } else {
@@ -808,15 +823,8 @@ const AddStoreScreen = ({navigation, route}: Props) => {
         zone: {...prev.zone, search: store.zone || ''},
         state: {...prev.state, search: store.state || ''},
         city: {...prev.city, search: store.city || ''},
-        distributor: {
-          ...prev.distributor,
-          search: store.distributor || '',
-        },
-        type: {...prev.type, search: store.store_type || ''},
-        category: {
-          ...prev.category,
-          search: store.store_category || '',
-        },
+        // Not distributor / type / category: searched by the current value,
+        // their lists showed only that one. They load in full, as on Create.
         beat: {...prev.beat, search: store.beat || ''},
       }));
 
@@ -826,7 +834,23 @@ const AddStoreScreen = ({navigation, route}: Props) => {
         date: _initial_value?.date,
       });
     }
-  }, [storeData, storeId, storeCategoryListData]);
+    // Not on the category list: each page loaded reset the form.
+  }, [storeData, storeId]);
+
+  // The store's distributor, shown as selected even before its page loads.
+  const savedStore: {distributor?: string; distributor_name?: string} | undefined =
+    approveStore ?? storeData?.message?.data;
+  const distributorSelectedLabel = useMemo(() => {
+    if (!values.distributor) return undefined;
+    const listed = distributorListData.find(o => o.value === values.distributor);
+    if (listed) return listed.label;
+    if (savedStore && savedStore.distributor === values.distributor) {
+      return [savedStore.distributor_name, savedStore.distributor]
+        .filter(Boolean)
+        .join(' · ');
+    }
+    return undefined;
+  }, [values.distributor, distributorListData, savedStore]);
 
   return (
     <SafeAreaView style={[flexCol, {flex: 1, backgroundColor: Colors.lightBg}]}>
@@ -885,6 +909,7 @@ const AddStoreScreen = ({navigation, route}: Props) => {
             stateList={stateListData}
             cityList={cityListData}
             distributorList={distributorListData}
+            distributorSelectedLabel={distributorSelectedLabel}
             beatList={beatListData}
             weekOffList={weekOffList}
             onTimeSelect={field => {

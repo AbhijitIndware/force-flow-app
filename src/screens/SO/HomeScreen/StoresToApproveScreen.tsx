@@ -40,7 +40,13 @@ const age = (creation?: string) => {
   return m.isValid() ? m.fromNow() : '';
 };
 
-/** RSM: new stores of the zone waiting for approval, oldest first. */
+/** "New store" for Pending, "Edited" for an approved store changed since. */
+export const approvalKind = (item: StoreForApproval) =>
+  item.approval_status === 'Edited'
+    ? {label: 'Edited', fg: '#1D4ED8', bg: '#EFF6FF', stripe: '#3B82F6'}
+    : {label: 'New store', fg: '#B45309', bg: '#FFFBEB', stripe: '#F59E0B'};
+
+/** RSM: new and edited stores of the zone to check, oldest first. */
 const StoresToApproveScreen = ({navigation}: Props) => {
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
@@ -82,12 +88,15 @@ const StoresToApproveScreen = ({navigation}: Props) => {
   };
 
   const renderItem = ({item}: {item: StoreForApproval}) => {
-    const by = [item.created_by_employee_name, item.created_by_employee_designation]
-      .filter(Boolean)
-      .join(' · ');
+    const kind = approvalKind(item);
+    const by =
+      item.sent_by_name ||
+      [item.created_by_employee_name, item.created_by_employee_designation]
+        .filter(Boolean)
+        .join(' · ');
     return (
       <TouchableOpacity
-        style={styles.card}
+        style={[styles.card, {borderLeftColor: kind.stripe}]}
         activeOpacity={0.85}
         onPress={() =>
           navigation.navigate('StoreApprovalDetailScreen', {store: item})
@@ -103,9 +112,16 @@ const StoresToApproveScreen = ({navigation}: Props) => {
           </View>
         )}
         <View style={{flex: 1}}>
-          <Text style={styles.name} numberOfLines={1}>
-            {item.store_name}
-          </Text>
+          <View style={styles.nameRow}>
+            <Text style={[styles.name, {flex: 1}]} numberOfLines={1}>
+              {item.store_name}
+            </Text>
+            <View style={[styles.kind, {backgroundColor: kind.bg}]}>
+              <Text style={[styles.kindText, {color: kind.fg}]}>
+                {kind.label}
+              </Text>
+            </View>
+          </View>
           <Text style={styles.meta} numberOfLines={1}>
             {[item.store_type, item.store_category].filter(Boolean).join(' · ') ||
               '—'}
@@ -115,7 +131,7 @@ const StoresToApproveScreen = ({navigation}: Props) => {
           </Text>
           {!!by && (
             <Text style={styles.by} numberOfLines={1}>
-              By {by}
+              Sent by {by}
               {item.creation ? ` · ${age(item.creation)}` : ''}
             </Text>
           )}
@@ -151,7 +167,7 @@ const StoresToApproveScreen = ({navigation}: Props) => {
 
       {!isLoading && total > 0 && (
         <Text style={styles.summary}>
-          {total} store{total === 1 ? '' : 's'} waiting · oldest first
+          {total} store{total === 1 ? '' : 's'} to check · oldest first
         </Text>
       )}
 
@@ -190,7 +206,7 @@ const StoresToApproveScreen = ({navigation}: Props) => {
                 <Text style={styles.emptySub}>
                   {search
                     ? 'No waiting store matches your search.'
-                    : 'No new stores are waiting for your approval.'}
+                    : 'No new or edited stores are waiting for you.'}
                 </Text>
               </View>
             )
@@ -254,6 +270,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   name: {fontFamily: Fonts.semiBold, fontSize: 14, color: '#0F172A'},
+  nameRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  kind: {paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8},
+  kindText: {fontFamily: Fonts.semiBold, fontSize: 10},
   meta: {fontFamily: Fonts.regular, fontSize: 11, color: '#64748B'},
   by: {fontFamily: Fonts.regular, fontSize: 10, color: '#94A3B8', marginTop: 2},
   empty: {alignItems: 'center', paddingTop: 80, paddingHorizontal: 30},

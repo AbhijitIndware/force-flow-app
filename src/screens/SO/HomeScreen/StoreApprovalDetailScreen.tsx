@@ -27,8 +27,11 @@ import {
 import {SoAppStackParamList} from '../../../types/Navigation';
 import {
   useApproveStoreMutation,
+  useGetStoresToApproveQuery,
   useRejectStoreMutation,
 } from '../../../features/base/base-api';
+import {StoreForApproval} from '../../../types/baseType';
+import {approvalKind} from './StoresToApproveScreen';
 import {imageBaseUrl} from '../../../features/apiBaseUrl';
 import {
   getSafeServerMessage,
@@ -43,7 +46,7 @@ type Props = {
     SoAppStackParamList,
     'StoreApprovalDetailScreen'
   >;
-  route: {params: {store: SoAppStackParamList['StoreApprovalDetailScreen']['store']}};
+  route: {params: SoAppStackParamList['StoreApprovalDetailScreen']};
 };
 
 // The server refuses a shorter reason; the creator reads it to correct.
@@ -77,9 +80,75 @@ const openInMaps = ({lat, lng}: {lat: number; lng: number}, label: string) => {
 const timeText = (t?: string) =>
   t ? moment(t, 'HH:mm:ss').format('hh:mm A') : undefined;
 
-/** RSM: one new store, to check, correct, then approve or reject. */
+/**
+ * RSM: one new or edited store, to check, correct, then approve or reject.
+ * Opened from the list (with the store) or from a notification (store code
+ * only: looked up in the list, which also carries changes_to_check).
+ */
 const StoreApprovalDetailScreen = ({navigation, route}: Props) => {
-  const store = route.params.store;
+  const given = route.params?.store;
+  const storeId = given?.name ?? route.params?.storeId ?? '';
+  const {data, isFetching, isError, refetch} = useGetStoresToApproveQuery(
+    {page: 1, page_size: 20, search: storeId},
+    {skip: !!given || !storeId, refetchOnMountOrArgChange: true},
+  );
+  const found = data?.message?.stores?.find(s => s.name === storeId);
+  const store = given ?? found;
+
+  if (!store) {
+    return (
+      <SafeAreaView style={[flexCol, styles.container]}>
+        <PageHeader title="Check store" navigation={() => navigation.goBack()} />
+        {isFetching ? (
+          <ActivityIndicator style={{marginTop: 60}} size="large" />
+        ) : (
+          <View style={styles.gone}>
+            <Ionicons
+              name={isError ? 'cloud-offline-outline' : 'checkmark-done'}
+              size={36}
+              color={isError ? '#64748B' : '#15803D'}
+            />
+            <Text style={styles.goneTitle}>
+              {isError ? 'Could not load the store' : 'Nothing to check'}
+            </Text>
+            <Text style={styles.goneSub}>
+              {isError
+                ? 'Check your connection and try again.'
+                : 'This store is not waiting for you: it was already approved or rejected.'}
+            </Text>
+            <View style={styles.goneActions}>
+              {isError ? (
+                <TouchableOpacity style={styles.goneBtn} onPress={refetch}>
+                  <Text style={styles.goneBtnText}>Try again</Text>
+                </TouchableOpacity>
+              ) : null}
+              {storeId ? (
+                <TouchableOpacity
+                  style={styles.goneBtn}
+                  onPress={() =>
+                    navigation.replace('StoreDetailScreen', {storeId})
+                  }>
+                  <Text style={styles.goneBtnText}>View store</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
+  return <StoreApprovalDetail navigation={navigation} store={store} />;
+};
+
+const StoreApprovalDetail = ({
+  navigation,
+  store,
+}: {
+  navigation: Props['navigation'];
+  store: StoreForApproval;
+}) => {
+  const edited = store.approval_status === 'Edited';
+  const kind = approvalKind(store);
   const [approveStore, {isLoading: approving}] = useApproveStoreMutation();
   const [rejectStore, {isLoading: rejecting}] = useRejectStoreMutation();
   const [sheet, setSheet] = useState<'approve' | 'reject' | null>(null);
@@ -143,9 +212,12 @@ const StoreApprovalDetailScreen = ({navigation, route}: Props) => {
     }
   };
 
-  const by = [store.created_by_employee_name, store.created_by_employee_designation]
-    .filter(Boolean)
-    .join(' · ');
+  const by =
+    store.sent_by_name ||
+    [store.created_by_employee_name, store.created_by_employee_designation]
+      .filter(Boolean)
+      .join(' · ');
+  const changes = store.changes_to_check?.trim();
   const created = store.creation
     ? moment(store.creation.replace(' ', 'T')).format('DD MMM YYYY, hh:mm A')
     : undefined;
@@ -153,11 +225,22 @@ const StoreApprovalDetailScreen = ({navigation, route}: Props) => {
   return (
     <SafeAreaView style={[flexCol, styles.container]}>
       <PageHeader
-        title="Check new store"
+        title={edited ? 'Check store change' : 'Check new store'}
         navigation={() => navigation.goBack()}
       />
 
       <ScrollView contentContainerStyle={styles.scroll}>
+        {/* Edited store: who changed what, first. */}
+        {changes ? (
+          <View style={styles.changes}>
+            <View style={styles.changesHeader}>
+              <Ionicons name="git-compare-outline" size={16} color="#1D4ED8" />
+              <Text style={styles.changesTitle}>Changes to check</Text>
+            </View>
+            <Text style={styles.changesText}>{changes}</Text>
+          </View>
+        ) : null}
+
         {/* Photo */}
         {store.store_image ? (
           <TouchableOpacity activeOpacity={0.85} onPress={() => setShowPhoto(true)}>
@@ -173,13 +256,19 @@ const StoreApprovalDetailScreen = ({navigation, route}: Props) => {
         <View style={styles.headerCard}>
           <Text style={styles.storeName}>{store.store_name}</Text>
           <Text style={styles.code}>{store.name}</Text>
-          <View style={styles.pendingBadge}>
-            <Ionicons name="time-outline" size={12} color="#B45309" />
-            <Text style={styles.pendingText}>Waiting for your approval</Text>
+          <View style={[styles.pendingBadge, {backgroundColor: kind.bg, borderColor: kind.bg}]}>
+            <Ionicons
+              name={edited ? 'create-outline' : 'time-outline'}
+              size={12}
+              color={kind.fg}
+            />
+            <Text style={[styles.pendingText, {color: kind.fg}]}>
+              {edited ? 'Edited - please check' : 'New store - waiting for your approval'}
+            </Text>
           </View>
           {!!by && (
             <Text style={styles.by}>
-              Created by {by}
+              Sent by {by}
               {created ? `\n${created}` : ''}
             </Text>
           )}
@@ -293,14 +382,24 @@ const StoreApprovalDetailScreen = ({navigation, route}: Props) => {
           <TouchableOpacity style={{flex: 1}} activeOpacity={1} onPress={closeSheet} />
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>
-              {sheet === 'approve' ? 'Approve this store?' : 'Reject this store?'}
+              {sheet === 'approve'
+                ? edited
+                  ? 'Accept this change?'
+                  : 'Approve this store?'
+                : edited
+                ? 'Reject this change?'
+                : 'Reject this store?'}
             </Text>
             <Text style={styles.sheetSub}>
               {sheet === 'approve'
-                ? `${store.store_name} can be used for PJPs, check-ins and orders right away. To correct a detail first, use Edit details.`
+                ? edited
+                  ? `The change to ${store.store_name} is accepted. To correct a detail first, use Edit details.`
+                  : `${store.store_name} can be used for PJPs, check-ins and orders right away. To correct a detail first, use Edit details.`
                 : `${store.store_name} goes back to ${
-                    store.created_by_employee_name || 'the creator'
-                  }, who sees your reason and can correct it.`}
+                    store.sent_by_name ||
+                    store.created_by_employee_name ||
+                    'the person who sent it'
+                  }, who sees your reason and can correct it. Until then it can't be used.`}
             </Text>
 
             {sheet === 'reject' && (
@@ -382,6 +481,36 @@ export default StoreApprovalDetailScreen;
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.lightBg},
+  gone: {alignItems: 'center', paddingTop: 80, paddingHorizontal: 30},
+  goneTitle: {fontFamily: Fonts.semiBold, fontSize: 15, color: '#0F172A', marginTop: 12},
+  goneSub: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  goneActions: {flexDirection: 'row', gap: 10, marginTop: 18},
+  goneBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: Colors.white,
+  },
+  goneBtnText: {fontFamily: Fonts.semiBold, fontSize: 13, color: Colors.darkButton},
+  changes: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  changesHeader: {flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6},
+  changesTitle: {fontFamily: Fonts.semiBold, fontSize: 13, color: '#1D4ED8'},
+  changesText: {fontFamily: Fonts.regular, fontSize: 13, lineHeight: 19, color: '#1E3A8A'},
   scroll: {padding: 16, paddingBottom: 100},
   hero: {width: '100%', height: 190, borderRadius: 10, marginBottom: 12},
   headerCard: {

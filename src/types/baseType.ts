@@ -87,7 +87,8 @@ export interface ModifyStoreResponse {
     status: string;
     message: string;
     store_name: string;
-    /** "Pending" when a rejected store went back to the RSM. */
+    /** "Pending": a rejected store went back to the RSM. "Edited": an
+     *  approved store was changed and the RSM will check it. */
     approval_status?: StoreApprovalStatus;
   };
 }
@@ -4130,8 +4131,9 @@ export interface IDecideHolidayWork {
 
 // ── New store approval by the RSM of the zone ───────────────────────────────
 // A store created in the app by an SO / ISR / ASM / Team Leader waits for the
-// RSM. Missing (server setting off, or older stores) means Approved.
-export type StoreApprovalStatus = 'Approved' | 'Pending' | 'Rejected';
+// RSM. Missing (server setting off, or older stores) means Approved. Edited:
+// an approved store changed by a field login, still usable, for the RSM to check.
+export type StoreApprovalStatus = 'Approved' | 'Pending' | 'Edited' | 'Rejected';
 
 /** A store as get_stores_to_approve / get_my_store_approvals send it. */
 export interface StoreForApproval {
@@ -4159,6 +4161,10 @@ export interface StoreForApproval {
   created_by_employee_name?: string;
   created_by_employee_designation?: string;
   creation?: string;
+  /** Edited stores: who changed what, e.g. "C K Rajeevan, 23-12-2026 16:18: Owner: Ramesh -> Suresh". */
+  changes_to_check?: string | null;
+  /** Who sent it to the RSM: the creator, or whoever edited it. */
+  sent_by_name?: string | null;
 }
 
 export interface RGetStoresToApprove {

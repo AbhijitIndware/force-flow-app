@@ -184,7 +184,8 @@ export type SoAppStackParamList = {
   HolidayWorkScreen: undefined;
   // RSM: new stores of the zone waiting for approval.
   StoresToApproveScreen: undefined;
-  StoreApprovalDetailScreen: {store: StoreForApproval};
+  // From the list: store. From a notification: storeId only (looked up).
+  StoreApprovalDetailScreen: {store?: StoreForApproval; storeId?: string};
   LeaveScreen: undefined;
   DirectCheckInScreen: undefined;
   ApplyLeaveScreen: {leaveTypes?: string[]} | undefined;

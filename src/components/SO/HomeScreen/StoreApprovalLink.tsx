@@ -25,7 +25,7 @@ const StoreApprovalLink: React.FC<Props> = ({navigation}) => {
   return (
     <ApprovalLinkCard
       title="Stores to approve"
-      idleSubtitle="Check new stores of your zone"
+      idleSubtitle="Check new and edited stores of your zone"
       pendingCount={total}
       icon={<Store strokeWidth={2} color={Colors.white} size={20} />}
       onPress={() => navigation.navigate('StoresToApproveScreen')}
