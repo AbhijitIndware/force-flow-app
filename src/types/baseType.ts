@@ -87,6 +87,8 @@ export interface ModifyStoreResponse {
     status: string;
     message: string;
     store_name: string;
+    /** "Pending" when a rejected store went back to the RSM. */
+    approval_status?: StoreApprovalStatus;
   };
 }
 
@@ -152,6 +154,10 @@ export interface StoreDataById {
   created_by_employee: string;
   created_by_employee_name: string;
   created_by_employee_designation: string;
+
+  /** New store approval by the RSM; missing means Approved. */
+  approval_status?: StoreApprovalStatus;
+  rejection_reason?: string | null;
 
   reports_to_name: string;
   reports_to_designation: string;
@@ -1025,6 +1031,9 @@ export interface Store {
   created_by_employee_designation: string;
   reports_to_name: string;
   reports_to_designation: string;
+  /** New store approval by the RSM; missing means Approved. */
+  approval_status?: StoreApprovalStatus;
+  rejection_reason?: string | null;
   amended_from: string | null;
   _user_tags: any;
   _comments: any;
@@ -4117,4 +4126,74 @@ export interface IDecideHolidayWork {
   request_id: string;
   status: 'Approved' | 'Rejected';
   manager_remarks?: string;
+}
+
+// ── New store approval by the RSM of the zone ───────────────────────────────
+// A store created in the app by an SO / ISR / ASM / Team Leader waits for the
+// RSM. Missing (server setting off, or older stores) means Approved.
+export type StoreApprovalStatus = 'Approved' | 'Pending' | 'Rejected';
+
+/** A store as get_stores_to_approve / get_my_store_approvals send it. */
+export interface StoreForApproval {
+  name: string;
+  store_name: string;
+  store_owner_name?: string;
+  store_type?: string;
+  store_category?: string;
+  store_image?: string;
+  map_location?: string;
+  address?: string;
+  zone?: string;
+  state?: string;
+  city?: string;
+  pin_code?: string;
+  distributor?: string;
+  distributor_name?: string;
+  gst_no?: string;
+  pan_no?: string;
+  start_time?: string;
+  end_time?: string;
+  weekly_off?: string;
+  approval_status?: StoreApprovalStatus;
+  rejection_reason?: string | null;
+  created_by_employee_name?: string;
+  created_by_employee_designation?: string;
+  creation?: string;
+}
+
+export interface RGetStoresToApprove {
+  message: {
+    status: string;
+    total: number;
+    stores: StoreForApproval[];
+    message?: string;
+  };
+}
+
+export interface RGetMyStoreApprovals {
+  message: {
+    status: string;
+    stores?: StoreForApproval[];
+    // Tolerated: some list calls answer under `data`.
+    data?: StoreForApproval[] | {stores?: StoreForApproval[]};
+    message?: string;
+  };
+}
+
+export interface IApproveStore {
+  store: string;
+  /** JSON of only the fields the RSM changed; left out when nothing changed. */
+  data?: string;
+}
+
+export interface IRejectStore {
+  store: string;
+  reason: string;
+}
+
+export interface RStoreApprovalAction {
+  message: {
+    status: string;
+    message?: string;
+  };
 }

@@ -26,6 +26,8 @@ type DropDownItem = DropDownList & {
   // Small line under the label, e.g. a store's "1.9 km away".
   subLabel?: string;
   subLabelMuted?: boolean;
+  // Badge on a disabled item; "Visited" when not given.
+  disabledBadge?: string;
 };
 
 type Props = {
@@ -259,10 +261,20 @@ const DropdownComponent = ({
                         </Text>
                       ) : null}
                     </View>
-                    {/* Visited badge */}
+                    {/* Visited badge (or the item's own, e.g. Pending) */}
                     {isDisabled && (
-                      <View style={styles.visitedBadge}>
-                        <Text style={styles.visitedBadgeText}>Visited</Text>
+                      <View
+                        style={[
+                          styles.visitedBadge,
+                          item.disabledBadge ? styles.blockedBadge : null,
+                        ]}>
+                        <Text
+                          style={[
+                            styles.visitedBadgeText,
+                            item.disabledBadge ? styles.blockedBadgeText : null,
+                          ]}>
+                          {item.disabledBadge ?? 'Visited'}
+                        </Text>
                       </View>
                     )}
                   </TouchableOpacity>
@@ -402,6 +414,8 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontWeight: '600',
   },
+  blockedBadge: {backgroundColor: '#FEF3C7'},
+  blockedBadgeText: {color: '#B45309'},
   storeImage: {
     width: 45,
     height: 45,

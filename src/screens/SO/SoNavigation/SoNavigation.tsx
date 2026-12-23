@@ -51,6 +51,8 @@ import LateCheckinApprovalScreen from '../HomeScreen/LateCheckinApprovalScreen';
 import LateCheckinRequestScreen from '../HomeScreen/LateCheckinRequestScreen';
 import PjpReopenApprovalScreen from '../HomeScreen/PjpReopenApprovalScreen';
 import HolidayWorkApprovalScreen from '../HomeScreen/HolidayWorkApprovalScreen';
+import StoresToApproveScreen from '../HomeScreen/StoresToApproveScreen';
+import StoreApprovalDetailScreen from '../HomeScreen/StoreApprovalDetailScreen';
 import HolidayWorkScreen from '../Leave/HolidayWorkScreen';
 import LeaveScreen from '../Leave/LeaveScreen';
 import DirectCheckInScreen from '../HomeScreen/DirectCheckInScreen';
@@ -332,6 +334,16 @@ const SoNavigation = () => {
       <Stack.Screen
         name="HolidayWorkApprovalScreen"
         component={HolidayWorkApprovalScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="StoresToApproveScreen"
+        component={StoresToApproveScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="StoreApprovalDetailScreen"
+        component={StoreApprovalDetailScreen}
         options={{headerShown: false}}
       />
       <Stack.Screen

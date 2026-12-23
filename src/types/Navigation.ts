@@ -3,6 +3,7 @@ import {
   PjpListStatus,
   ProductFeedbackItem,
   StockHistoryEntry,
+  StoreForApproval,
   TeamTargetsShow,
 } from './baseType';
 import {UserManualVideo} from './userManualType';
@@ -98,7 +99,9 @@ export type SoAppStackParamList = {
   ProfileScreen: undefined;
   // Create Distributor, or Update Distributor with distributorId.
   AddDistributorScreen: {distributorId?: string} | undefined;
-  AddStoreScreen: {storeId?: string} | undefined;
+  // Update Store with storeId. approveStore: the RSM checking a new store
+  // before approving it (Save = Approve).
+  AddStoreScreen: {storeId?: string; approveStore?: StoreForApproval} | undefined;
   AddMarketVisitScreen: undefined;
   AddPjpScreen: {id?: string; beatPlan?: string | null} | undefined;
   AddSaleScreen: {orderId?: string} | undefined;
@@ -179,6 +182,9 @@ export type SoAppStackParamList = {
   PjpReopenApprovalScreen: undefined;
   HolidayWorkApprovalScreen: undefined;
   HolidayWorkScreen: undefined;
+  // RSM: new stores of the zone waiting for approval.
+  StoresToApproveScreen: undefined;
+  StoreApprovalDetailScreen: {store: StoreForApproval};
   LeaveScreen: undefined;
   DirectCheckInScreen: undefined;
   ApplyLeaveScreen: {leaveTypes?: string[]} | undefined;

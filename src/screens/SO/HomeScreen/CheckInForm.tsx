@@ -314,6 +314,8 @@ const CheckInForm = ({ navigation }: Props) => {
             ? 'Not a shop'
             : code === 'impossible_travel'
             ? 'Check-in not possible'
+            : code === 'store_not_approved'
+            ? 'Store not approved yet'
             : 'Check-in not done',
         message,
       };

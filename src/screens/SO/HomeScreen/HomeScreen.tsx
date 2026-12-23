@@ -52,6 +52,7 @@ import {ClaimsSection} from '../../../components/SO/HomeScreen/ClaimsSection';
 import LateCheckinApprovalLink from '../../../components/SO/HomeScreen/LateCheckinApprovalLink';
 import PjpReopenApprovalLink from '../../../components/SO/HomeScreen/PjpReopenApprovalLink';
 import HolidayWorkApprovalLink from '../../../components/SO/HomeScreen/HolidayWorkApprovalLink';
+import StoreApprovalLink from '../../../components/SO/HomeScreen/StoreApprovalLink';
 import {CheckoutConfirmModal} from '../../../components/SO/HomeScreen/CheckoutConfirmModal';
 import {useGetProfileDataQuery} from '../../../features/auth/auth';
 import {
@@ -693,6 +694,8 @@ const HomeScreen = ({navigation}: Props) => {
           {!isSoOrIsr && <LateCheckinApprovalLink navigation={navigation} />}
           {!isSoOrIsr && <PjpReopenApprovalLink navigation={navigation} />}
           {!isSoOrIsr && <HolidayWorkApprovalLink navigation={navigation} />}
+          {/* RSM only: hidden when no new store is waiting. */}
+          {!isSoOrIsr && <StoreApprovalLink navigation={navigation} />}
 
           <StatsOverview prodData={prodData} />
 

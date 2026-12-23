@@ -13,6 +13,7 @@ interface DropdownOption {
   imageUrl?: string;
   subLabel?: string;
   subLabelMuted?: boolean;
+  disabledBadge?: string;
 }
 
 interface ReusableDropdownProps {

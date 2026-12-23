@@ -29,6 +29,7 @@ import {
 } from '../../../features/dropdown/dropdown-api';
 import {
   useAddStoreMutation,
+  useApproveStoreMutation,
   useCreateNewCityMutation,
   useGetStoreByIdQuery,
   useUpdateStoreMutation,
@@ -52,7 +53,27 @@ import {
   IUpdateStorePayload,
   Store,
   StoreDataById,
+  StoreForApproval,
 } from '../../../types/baseType';
+
+// Fields the RSM may correct before approving (as on Create Store). Only the
+// ones changed are sent to approve_store.
+const APPROVE_EDITABLE_FIELDS = [
+  'store_name',
+  'store_owner_name',
+  'store_type',
+  'store_category',
+  'address',
+  'city',
+  'pin_code',
+  'gst_no',
+  'pan_no',
+  'distributor',
+  'weekly_off',
+] as const;
+
+// No new photo is asked for when the RSM approves: the creator's stays.
+const approveStoreSchema = storeSchema.omit(['store_image']);
 
 const {width} = Dimensions.get('window');
 const transformList = (arr: {name: string}[] = []) => {
@@ -146,10 +167,16 @@ const mapStoreDetailToForm = (detail: StoreDataById): any => {
 };
 
 const AddStoreScreen = ({navigation, route}: Props) => {
-  const {storeId} = route?.params ?? {};
-  const {data: storeData, isFetching} = useGetStoreByIdQuery(storeId, {
+  const {storeId, approveStore} = (route?.params ?? {}) as {
+    storeId?: string;
+    approveStore?: StoreForApproval;
+  };
+  // RSM checking a new store (from Stores to approve): Save = Approve.
+  const isApprove = !!approveStore;
+  const {data: storeData, isFetching} = useGetStoreByIdQuery(storeId as string, {
     skip: storeId === null || storeId === undefined,
   });
+  const [approveStoreCall] = useApproveStoreMutation();
   const [initialValues, setInitialValues] = useState<any>(initial);
   const [loading, setLoading] = useState(false);
   const [isTimePickerVisible, setTimePickerVisible] = useState(false);
@@ -225,9 +252,13 @@ const AddStoreScreen = ({navigation, route}: Props) => {
     setValues,
   } = useFormik({
     initialValues: initialValues,
-    validationSchema: storeSchema,
+    validationSchema: isApprove ? approveStoreSchema : storeSchema,
     enableReinitialize: true, // 👈 important
     onSubmit: async (formValues, actions) => {
+      if (isApprove && approveStore) {
+        await submitApproval(formValues);
+        return;
+      }
       try {
         setLoading(true);
         // 🔥 STEP 1: Create city if it's a new one
@@ -276,10 +307,13 @@ const AddStoreScreen = ({navigation, route}: Props) => {
             position: 'top',
           });
           // A new store is not on today's PJP; say so instead of leaving
-          // the person to assume it was added.
-          const notice = storeId
-            ? null
-            : await getNewStorePjpNotice(formValues.store_name);
+          // the person to assume it was added. Not while it waits for the
+          // RSM: the PJP refuses it until it is approved.
+          const pending = res?.message?.approval_status === 'Pending';
+          const notice =
+            storeId || pending
+              ? null
+              : await getNewStorePjpNotice(formValues.store_name);
           actions.resetForm();
           if (notice) {
             setResult({
@@ -326,6 +360,68 @@ const AddStoreScreen = ({navigation, route}: Props) => {
       }
     },
   });
+
+  // RSM: approve, sending only the fields changed here (none: no `data`).
+  async function submitApproval(formValues: any) {
+    if (!approveStore) return;
+    const changes: Record<string, string> = {};
+    APPROVE_EDITABLE_FIELDS.forEach(field => {
+      const before = String((approveStore as any)[field] ?? '').trim();
+      const after = String(formValues[field] ?? '').trim();
+      if (after !== before) changes[field] = after;
+    });
+    try {
+      setLoading(true);
+      const res = await approveStoreCall({
+        store: approveStore.name,
+        ...(Object.keys(changes).length
+          ? {data: JSON.stringify(changes)}
+          : {}),
+      }).unwrap();
+      if (res?.message?.status === 'success') {
+        Toast.show({
+          type: 'success',
+          text1:
+            getSafeServerMessage(res.message.message) ??
+            `${approveStore.store_name} is approved.`,
+          position: 'top',
+        });
+        // Back past the store's detail page to the list.
+        navigation.popTo('StoresToApproveScreen' as any);
+      } else {
+        setResult({
+          tone: 'error',
+          title: 'Store not approved',
+          message:
+            getSafeServerMessage(res?.message?.message) ??
+            'Something went wrong',
+        });
+      }
+    } catch (error: any) {
+      setResult({
+        tone: 'error',
+        title: 'Store not approved',
+        message: getUserFacingError(error, 'Something went wrong'),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // RSM: start from the store as it was sent for approval.
+  useEffect(() => {
+    if (!approveStore) return;
+    setListConfig(prev => ({
+      ...prev,
+      distributor: {...prev.distributor, search: approveStore.distributor || ''},
+      type: {...prev.type, search: approveStore.store_type || ''},
+      category: {...prev.category, search: approveStore.store_category || ''},
+    }));
+    setInitialValues({
+      ...initial,
+      ...mapStoreDetailToForm(approveStore as unknown as StoreDataById),
+    });
+  }, [approveStore]);
 
   const [addStore] = useAddStoreMutation();
   // 🔄 Optimized Queries
@@ -396,7 +492,9 @@ const AddStoreScreen = ({navigation, route}: Props) => {
       latitude: latitude as string,
       longitude: longitude as string,
     },
-    {skip: !values.map_location || values.map_location === ''},
+    // Not when the RSM checks a store: the address etc. would be replaced
+    // by the geocoded ones and look like the RSM's changes.
+    {skip: isApprove || !values.map_location || values.map_location === ''},
   );
 
   // Moved transform functions outside component
@@ -733,7 +831,9 @@ const AddStoreScreen = ({navigation, route}: Props) => {
   return (
     <SafeAreaView style={[flexCol, {flex: 1, backgroundColor: Colors.lightBg}]}>
       <PageHeader
-        title={storeId ? 'Update Store' : 'Create Store'}
+        title={
+          isApprove ? 'Check & Approve Store' : storeId ? 'Update Store' : 'Create Store'
+        }
         navigation={() => navigation.goBack()}
       />
 
@@ -754,7 +854,8 @@ const AddStoreScreen = ({navigation, route}: Props) => {
             onCancel={() => setTimePickerVisible(false)}
           />
           <AddStoreForm
-            isEdit={!!storeId}
+            isEdit={!!storeId || isApprove}
+            approveMode={isApprove}
             // Missing or true: can be changed, as before.
             distributorLocked={
               !!storeId &&
@@ -858,7 +959,11 @@ const AddStoreScreen = ({navigation, route}: Props) => {
                 <ActivityIndicator size="small" color={Colors.white} />
               ) : (
                 <Text style={styles.submitText}>
-                  {storeId ? 'Update Store' : 'Create Store'}
+                  {isApprove
+                    ? 'Approve Store'
+                    : storeId
+                    ? 'Update Store'
+                    : 'Create Store'}
                 </Text>
               )}
             </TouchableOpacity>

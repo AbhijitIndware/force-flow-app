@@ -7,8 +7,7 @@ import {persistor, store} from './src/store/store';
 import MainNavigation, {
   FullScreenLoader,
 } from './src/screens/MainNavigation/MainNavigation';
-import Toast from 'react-native-toast-message';
-import {toastConfig} from './src/components/ui-lib/custom-toast';
+import {AppToast} from './src/components/ui-lib/custom-toast';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {PaperProvider} from 'react-native-paper';
 import DisclaimerModal from './DisclaimerModal';
@@ -207,7 +206,7 @@ function App(): React.JSX.Element {
               </SafeAreaView>
             </PaperProvider>
             <InAppCameraHost />
-            <Toast config={toastConfig} />
+            <AppToast />
           </SafeAreaProvider>
         </PersistGate>
       </Provider>

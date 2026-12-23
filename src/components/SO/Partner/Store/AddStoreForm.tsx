@@ -78,6 +78,12 @@ interface Props {
   distributorLocked?: boolean;
   /** How to show the locked distributor, e.g. "Sharma Agencies · 109848". */
   distributorLabel?: string;
+  /**
+   * RSM checking a new store before approving: the location stays the
+   * creator's (it is where the store was photographed) and no new photo is
+   * asked for.
+   */
+  approveMode?: boolean;
   navigation: any
 }
 
@@ -85,6 +91,7 @@ const AddStoreForm: React.FC<Props> = memo(({
   isEdit,
   distributorLocked,
   distributorLabel,
+  approveMode,
   values,
   errors,
   touched,
@@ -207,6 +214,7 @@ const AddStoreForm: React.FC<Props> = memo(({
         onChangeText={handleChange('map_location')}
         onBlur={() => handleBlur('map_location')}
         error={touched.map_location && errors.map_location}
+        disabled={approveMode}
         marginBottom={5}
       />
       <StoreNameField
@@ -381,11 +389,13 @@ const AddStoreForm: React.FC<Props> = memo(({
         />
       )}
 
-      <StoreImagePicker
-        value={values.store_image}
-        onChange={(val) => setFieldValue('store_image', val)}
-        error={touched.store_image && errors.store_image}
-      />
+      {approveMode ? null : (
+        <StoreImagePicker
+          value={values.store_image}
+          onChange={(val) => setFieldValue('store_image', val)}
+          error={touched.store_image && errors.store_image}
+        />
+      )}
 
       {/* <View style={styles.inputWrapper}>
         <Text style={styles.label}>Start Time</Text>

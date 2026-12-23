@@ -114,6 +114,11 @@ import {
   IRequestHolidayWork,
   IDecideHolidayWork,
   MyMonthResponse,
+  RGetStoresToApprove,
+  RGetMyStoreApprovals,
+  IApproveStore,
+  IRejectStore,
+  RStoreApprovalAction,
 } from '../../types/baseType';
 import {
   RGetLeaveBalances,
@@ -138,6 +143,9 @@ const PJP_REOPEN_API =
 // Sunday / holiday work needs the manager's approval before Start PJP.
 const HOLIDAY_WORK_API =
   '/method/salesforce_automation.mobile_app_apis.pjp_apis.holiday_work_api';
+
+// New stores wait for the RSM of their zone (salesforce_automation app).
+const STORE_APPROVAL_API = '/method/salesforce_automation.store_approval';
 
 // Leave: Casual / Privilege / Without Pay, manager (app) then HR (website).
 const LEAVE_API =
@@ -183,6 +191,7 @@ export const baseApi = createApi({
     'LateCheckin',
     'PjpReopen',
     'HolidayWork',
+    'StoreApproval',
     'Leave',
     'DirectAttendance',
     'Attendance',
@@ -562,21 +571,63 @@ export const baseApi = createApi({
         params: { store_name },
       }),
     }),
+    // Answers approval_status "Pending" when the store waits for the RSM.
     addStore: builder.mutation<any, IAddStorePayload>({
       query: body => ({
         url: '/method/salesforce_management.mobile_app_apis.dms_apis.store.create_store',
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['Store'],
+      invalidatesTags: ['Store', 'StoreApproval'],
     }),
+    // Saving a rejected store sends it back to the RSM (approval_status "Pending").
     updateStore: builder.mutation<ModifyStoreResponse, IUpdateStorePayload>({
       query: body => ({
         url: '/method/salesforce_management.mobile_app_apis.dms_apis.store.modify_store',
         method: 'PUT',
         body,
       }),
-      invalidatesTags: ['Store'],
+      invalidatesTags: ['Store', 'StoreApproval'],
+    }),
+
+    // ── New store approval ────────────────────────────────────────────────
+    // Creator: own Pending and Rejected stores, with rejection_reason.
+    getMyStoreApprovals: builder.query<RGetMyStoreApprovals, void>({
+      query: () => ({
+        url: `${STORE_APPROVAL_API}.get_my_store_approvals`,
+        method: 'GET',
+      }),
+      providesTags: ['StoreApproval'],
+    }),
+    // RSM: stores of their zone waiting for approval, oldest first. Empty for
+    // anyone who is not an RSM, which is how the app knows to show the screen.
+    getStoresToApprove: builder.query<
+      RGetStoresToApprove,
+      { page?: number; page_size?: number; search?: string }
+    >({
+      query: ({ page = 1, page_size = 20, search = '' }) => ({
+        url: `${STORE_APPROVAL_API}.get_stores_to_approve`,
+        method: 'GET',
+        params: { page, page_size, search },
+      }),
+      providesTags: ['StoreApproval'],
+    }),
+    approveStore: builder.mutation<RStoreApprovalAction, IApproveStore>({
+      query: body => ({
+        url: `${STORE_APPROVAL_API}.approve_store`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['StoreApproval', 'Store'],
+    }),
+    // A reason is required (at least 5 letters); the creator sees it.
+    rejectStore: builder.mutation<RStoreApprovalAction, IRejectStore>({
+      query: body => ({
+        url: `${STORE_APPROVAL_API}.reject_store`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['StoreApproval', 'Store'],
     }),
     getStoreById: builder.query<GetStoreResponse, string>({
       query: id => ({
@@ -2113,6 +2164,11 @@ export const {
   useUpdateStoreMutation,
   useGetStoreByIdQuery,
   useCheckStoreNameQuery,
+  // New store approval
+  useGetMyStoreApprovalsQuery,
+  useGetStoresToApproveQuery,
+  useApproveStoreMutation,
+  useRejectStoreMutation,
   //Report
   useGetReportQuery,
   //ASM Dashboard
