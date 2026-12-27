@@ -99,8 +99,8 @@ const AddMarketForm: React.FC<Props> = ({
           </Text>
         </TouchableOpacity>
       </View>
-      <ReusableInput label="PAN No" value={values.pan_no} onChangeText={handleChange('pan_no')} onBlur={() => handleBlur('pan_no')} error={touched.pan_no && errors.pan_no} />
-      <ReusableInput label="GST No" value={values.gst_no} onChangeText={handleChange('gst_no')} onBlur={() => handleBlur('gst_no')} error={touched.gst_no && errors.gst_no} />
+      <ReusableInput label="PAN No" value={values.pan_no} onChangeText={handleChange('pan_no')} onBlur={() => handleBlur('pan_no')} error={touched.pan_no && errors.pan_no} privateField />
+      <ReusableInput label="GST No" value={values.gst_no} onChangeText={handleChange('gst_no')} onBlur={() => handleBlur('gst_no')} error={touched.gst_no && errors.gst_no} privateField />
       <ReusableInput label="PIN Code" value={values.pin_code} onChangeText={handleChange('pin_code')} onBlur={() => handleBlur('pin_code')} error={touched.pin_code && errors.pin_code} keyboardType="numeric" />
       <ReusableInput label="Address" value={values.address} onChangeText={handleChange('address')} onBlur={() => handleBlur('address')} error={touched.address && errors.address} />
 

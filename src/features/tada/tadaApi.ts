@@ -1,5 +1,5 @@
-import {createApi, fetchBaseQuery} from '@reduxjs/toolkit/query/react';
-import {apiBaseUrl} from '../apiBaseUrl';
+import {createApi} from '@reduxjs/toolkit/query/react';
+import {baseQueryForTadaWithAuthGuard} from '../utility';
 import {
   ExpenseClaimPayload,
   RApproverNamw,
@@ -10,22 +10,11 @@ import {
 } from '../../types/baseType';
 import {createSlice} from '@reduxjs/toolkit';
 
-const API_KEY = '92131bbf2e5bbe6';
-const API_SECRET = 'fb1ce2ebc69ffb0';
-
-const encodedAuth = btoa(`${API_KEY}:${API_SECRET}`);
-
-// Base api calling ---
+// Old expense API (the app uses tadaApiv2). Signed with the user's own key,
+// like every other call: it used to carry a fixed key and secret in the app.
 export const tadaApi = createApi({
   reducerPath: 'tadaApi',
-  baseQuery: fetchBaseQuery({
-    baseUrl: apiBaseUrl,
-    prepareHeaders: headers => {
-      headers.set('Authorization', `Basic ${encodedAuth}`);
-      // headers.set('Content-Type', 'application/json');
-      return headers;
-    },
-  }),
+  baseQuery: baseQueryForTadaWithAuthGuard,
   tagTypes: ['Expense'],
   endpoints: builder => ({
     getExpenseCity: builder.query<RExpenseClaimType, void>({

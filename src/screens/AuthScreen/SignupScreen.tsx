@@ -1,6 +1,7 @@
 /* eslint-disable react-native/no-inline-styles */
 import {
   Image,
+  Platform,
   RefreshControl,
   SafeAreaView,
   ScrollView,
@@ -182,6 +183,13 @@ const SignupScreen = ({navigation, route}: Props) => {
             />
             <Input
               secureTextEntry={secureText}
+              // Shown with the eye icon: no keyboard learning (security A14).
+              keyboardType={
+                !secureText && Platform.OS === 'android'
+                  ? 'visible-password'
+                  : 'default'
+              }
+              spellCheck={false}
               contextMenuHidden={true}
               autoCorrect={false}
               autoComplete="off"

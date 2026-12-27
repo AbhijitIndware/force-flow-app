@@ -57,16 +57,18 @@ const ProfileScreen = ({navigation}: Props) => {
 
   const dispatch = useAppDispatch();
 
-  const handleLogout = () => {
+  // Tells the server first (only this phone is signed out), then clears
+  // this phone's data.
+  const handleLogout = async () => {
+    await dispatch(performLogout({server: true}));
+    dispatch(baseApi.util.resetApiState()); // clear RTK Query cache
+    dispatch(dropdownApi.util.resetApiState()); // clear RTK Query cache
+    persistor.purge();
     Toast.show({
       type: 'success',
       text1: '🔒 Logout successful',
       position: 'top',
     });
-    dispatch(performLogout());
-    dispatch(baseApi.util.resetApiState()); // clear RTK Query cache
-    dispatch(dropdownApi.util.resetApiState()); // clear RTK Query cache
-    persistor.purge();
   };
 
   const profileImageSource = employee?.image_base64

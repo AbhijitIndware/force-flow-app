@@ -4,7 +4,11 @@ export interface ILogin {
   data: {
     usr: string;
     pwd: string;
-    app_version: string
+    app_version: string;
+    /** This install, so the server can sign out one phone (security retest A11). */
+    device_id?: string;
+    device_label?: string;
+    device_os?: string;
   };
 }
 export interface AuthResponse {

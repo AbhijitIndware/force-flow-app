@@ -1,5 +1,7 @@
 /* eslint-disable react-native/no-inline-styles */
 import {
+  Alert,
+  AppState,
   Image,
   Platform,
   SafeAreaView,
@@ -45,6 +47,8 @@ import {
   isPastedInput,
 } from '../../utils/security';
 import {useEffect} from 'react';
+import {checkDevice, exitApp, onScreenOverlay} from '../../utils/deviceSecurity';
+import {getDeviceId, getDeviceLabel, getDeviceOs} from '../../utils/deviceId';
 import {MainNavigationStackParamList} from '../../types/Navigation';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 const {width} = Dimensions.get('window');
@@ -66,7 +70,9 @@ const formatLockoutTime = (totalSeconds: number): string => {
 };
 
 const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
-  const [login, {isLoading}] = useLoginMutation();
+  // reset: RTK Query keeps a mutation's arguments, the password among them,
+  // in the store until reset (security retest A16).
+  const [login, {isLoading, reset: resetLogin}] = useLoginMutation();
   const [registerFcmToken] = useRegisterFcmTokenMutation();
   const [secureText, setSecureText] = useState(true);
   const [lockoutSeconds, setLockoutSeconds] = useState<number | null>(null);
@@ -91,27 +97,53 @@ const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
   }, [lockoutSeconds]);
 
   // Form handling & validation using formik & yup schemas
-  const {values, errors, touched, handleChange, handleBlur, handleSubmit} =
-    useFormik({
+  const {
+    values,
+    errors,
+    touched,
+    handleChange,
+    handleBlur,
+    handleSubmit,
+    setFieldValue,
+    setFieldTouched,
+  } = useFormik({
       initialValues: initial,
       validationSchema: loginSchema,
       validateOnChange: true,
       validateOnBlur: false,
       onSubmit: async (value, action) => {
+        // Rooted / hooked / debugged phone: no login (A1). Checked here too,
+        // because Frida can attach after the app has started.
+        const device = await checkDevice();
+        if (device.compromised) {
+          clearPassword();
+          Alert.alert(
+            'Device not supported',
+            `ForceFlow cannot run on this device (${device.reasons.join(
+              ', ',
+            )}). This protects your account and the company's data.`,
+            [{text: 'Close', onPress: exitApp}],
+            {cancelable: false},
+          );
+          return;
+        }
         try {
           const payload = {
-            usr: value.usr,
+            usr: value.usr.trim(),
             pwd: value.pwd,
             app_version: APP_VERSION,
+            // This phone, so the server can sign it out on its own (A11).
+            device_id: getDeviceId(),
+            device_label: getDeviceLabel(),
+            device_os: getDeviceOs(),
           };
           let res = await login({data: payload}).unwrap();
           if (res?.message?.success) {
             const m = res.message;
-            // Persist only session credentials to the secure Keychain. Full
-            // profile PII stays in memory (Redux) and is never written to
-            // AsyncStorage.
+            // Only the key, secret and a few profile fields, in the secure
+            // Keychain. No session id and no cookies (A12): the reply's
+            // `cookies` block is ignored.
             await saveSecureSession({
-              sid: m.user?.sid ?? '',
               emp_id: m.employee?.id,
               api_key: m.api_credentials?.api_key,
               api_secret: m.api_credentials?.api_secret,
@@ -158,7 +190,6 @@ const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
             }
           }
         } catch (error: any) {
-          console.log('🚀 ~ LoginScreen ~ error:', error);
           if (isLockedOutPayload(error?.data)) {
             const secs = getRetryAfterSeconds(error) ?? 300;
             const reason =
@@ -198,9 +229,45 @@ const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
               visibilityTime: 6000,
             });
           }
+        } finally {
+          // Not left on the screen or in the store, whatever the answer (A16).
+          clearPassword();
+          resetLogin();
         }
       },
     });
+
+  // The password field emptied and masked again.
+  function clearPassword() {
+    setFieldValue('pwd', '', false);
+    setFieldTouched('pwd', false, false);
+    setSecureText(true);
+  }
+
+  // Going to the background (recent apps, home): no password left on the
+  // screen (A2).
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state !== 'active') clearPassword();
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Another app drawing over this screen: its taps are ignored (A2); say why.
+  useEffect(
+    () =>
+      onScreenOverlay(() =>
+        Toast.show({
+          type: 'warning',
+          text1: 'Another app is drawing over ForceFlow',
+          text2:
+            'For your safety, taps are ignored while it is on screen. Close the other app (chat bubble, screen filter, overlay) and try again.',
+          position: 'top',
+        }),
+      ),
+    [],
+  );
 
   return (
     <SafeAreaView
@@ -277,6 +344,14 @@ const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
             />
             <Input
               secureTextEntry={secureText}
+              // Shown with the eye icon: still no keyboard learning or
+              // suggestions (A14).
+              keyboardType={
+                !secureText && Platform.OS === 'android'
+                  ? 'visible-password'
+                  : 'default'
+              }
+              spellCheck={false}
               contextMenuHidden={true}
               autoCorrect={false}
               autoComplete="off"

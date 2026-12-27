@@ -11,6 +11,7 @@ import {
   getCachedSecureSession,
 } from '../utils/secureStorage';
 import {getRetryAfterUntil} from '../utils/security';
+import {DEVICE_ID_HEADER, getDeviceId} from '../utils/deviceId';
 
 // We avoid importing from ./auth/auth to prevent circular dependencies.
 // Action types are derived from the 'authSlice' slice name.
@@ -32,6 +33,9 @@ function getBodyMessage(data: any): string | undefined {
   return undefined;
 }
 
+// Signed with the Authorization header only (security retest A12): no
+// cookies (credentials 'omit', and the native client has no cookie jar) and
+// no session id. X-Device-Id on every call (A11).
 export const baseQuery = fetchBaseQuery({
   baseUrl: apiBaseUrl,
   credentials: 'omit',
@@ -39,21 +43,21 @@ export const baseQuery = fetchBaseQuery({
     const auth = (getState() as RootState).persistedReducer.authSlice;
     const secure = getCachedSecureSession();
 
-    const sId = auth.sId || secure?.sid || '';
     const zone = auth.employee?.zone || secure?.zone || '';
 
     const api_key = auth?.api_credentials?.api_key || secure?.api_key || '';
     const api_secret =
       auth?.api_credentials?.api_secret || secure?.api_secret || '';
 
-    if (sId) {
-      headers.set('sId', `${sId}`);
-      if (zone) {
-        headers.set('zone', `${zone}`);
-      }
+    if (zone) {
+      headers.set('zone', `${zone}`);
     }
     if (api_key && api_secret) {
       headers.set('Authorization', `Basic ${btoa(`${api_key}:${api_secret}`)}`);
+    }
+    const deviceId = getDeviceId();
+    if (deviceId) {
+      headers.set(DEVICE_ID_HEADER, deviceId);
     }
     return headers;
   },
@@ -75,8 +79,13 @@ const withGuards =
 
     if (result?.error) {
       const status = result.error.status;
-      if (status === 401) {
-        // Show the session-expired banner, then log out after a short delay
+      const signedIn = !!(
+        (api.getState() as RootState).persistedReducer.authSlice
+          ?.api_credentials?.api_key || getCachedSecureSession()?.api_key
+      );
+      if (status === 401 && signedIn) {
+        // App key expired, or this device signed out (on another phone, or by
+        // an admin): show the session-expired banner, then log out.
         api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: true});
         setTimeout(() => {
           api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: false});
@@ -127,6 +136,10 @@ export const baseQueryForTada = fetchBaseQuery({
 
     if (api_key && api_secret) {
       headers.set('Authorization', `Basic ${btoa(`${api_key}:${api_secret}`)}`);
+    }
+    const deviceId = getDeviceId();
+    if (deviceId) {
+      headers.set(DEVICE_ID_HEADER, deviceId);
     }
     return headers;
   },

@@ -30,6 +30,7 @@ import NetInfo from '@react-native-community/netinfo';
 import {Colors} from '../../utils/colors';
 import {windowWidth} from '../../utils/utils';
 import {apiBaseUrl} from '../../features/apiBaseUrl';
+import {DEVICE_ID_HEADER, getDeviceId} from '../../utils/deviceId';
 import {isTeamLeader} from '../../utils/roles';
 
 const AuthStack = createStackNavigator<MainNavigationStackParamList>();
@@ -43,11 +44,13 @@ const MainNavigation = () => {
   const sessionExpired = useAppSelector(
     state => state?.persistedReducer?.authSlice?.sessionExpired,
   );
-  const sId = useAppSelector(state => {
-    return state?.persistedReducer?.authSlice?.sId;
-  });
+  // Signed in = the app's key and secret from login (security retest A12:
+  // no session id, no cookies).
+  const apiKey = useAppSelector(
+    state => state?.persistedReducer?.authSlice?.api_credentials?.api_key,
+  );
 
-  const isAuthenticated = !!sId;
+  const isAuthenticated = !!apiKey;
   const employee = useAppSelector(
     state => state?.persistedReducer?.authSlice?.employee,
   );
@@ -90,10 +93,11 @@ const MainNavigation = () => {
     data,
     isLoading,
     error: sessionError,
-  } = useCheckSessionQuery(
-    {sId: sId as string},
-    {refetchOnFocus: true, refetchOnMountOrArgChange: true},
-  );
+  } = useCheckSessionQuery(undefined, {
+    skip: !isAuthenticated,
+    refetchOnFocus: true,
+    refetchOnMountOrArgChange: true,
+  });
 
   React.useEffect(() => {
     if (
@@ -165,7 +169,10 @@ const LATEST_APK_METHOD =
 
 const fetchLatestApkUrl = async (): Promise<string | null> => {
   try {
-    const res = await fetch(`${apiBaseUrl}${LATEST_APK_METHOD}`);
+    const res = await fetch(`${apiBaseUrl}${LATEST_APK_METHOD}`, {
+      credentials: 'omit',
+      headers: {[DEVICE_ID_HEADER]: getDeviceId()},
+    });
     const json = await res.json();
     return json?.message?.latest_apk?.download_url || null;
   } catch {

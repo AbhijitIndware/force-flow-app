@@ -3,7 +3,12 @@ package com.forceflow
 import android.app.AlertDialog
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -11,7 +16,11 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.forceflow.security.DeviceIntegrity
+import com.forceflow.security.DeviceSecurityModule
 import com.zoontek.rnbootsplash.RNBootSplash
+import kotlin.concurrent.thread
+import kotlin.system.exitProcess
 
 class MainActivity : ReactActivity() {
 
@@ -66,33 +75,95 @@ class MainActivity : ReactActivity() {
       window.setHideOverlayWindows(true)
     }
 
-    // Runtime instrumentation / anti-tampering checks
-    // — prevent analysis via Frida, Objection, Xposed, or debuggers
-    if (isDebuggerAttached()) {
-      // Exit immediately if a debugger is attached in non-debug mode — this prevents
-      // runtime hooking and analysis of application logic.
-      finishAndRemoveTask()
-      System.exit(0)
+    // Recent-apps list (A2): never show this app's screen there (e.g. the
+    // login page with a typed password). Android 13+ has a switch for it;
+    // older versions get FLAG_SECURE while in the background (onPause), so
+    // screenshots still work while the app is open.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      setRecentsScreenshotEnabled(false)
     }
 
-    // Refuse to run on a rooted or hooked device, and say why. This is a
-    // defensive measure; determined attackers may bypass, but it raises
-    // the bar.
-    if (!BuildConfig.DEBUG && (isRootPresent() || isInstrumentationPresent())) {
-      AlertDialog.Builder(this)
-        .setTitle("Device not supported")
-        .setMessage(
-          "This device is rooted or is running app-hooking tools " +
-            "(such as Frida or Xposed). For the security of your data, " +
-            "ForceFlow cannot run on it.",
-        )
-        .setCancelable(false)
-        .setPositiveButton("Close") { _, _ ->
-          finishAndRemoveTask()
-          System.exit(0)
-        }
-        .show()
+    // Runtime protection (A1): root, Frida / objection, Xposed, debugger.
+    runIntegrityCheck()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+      window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
+    // Frida can attach to the app once it is running: check again on every
+    // return, and every few seconds while it is open.
+    runIntegrityCheck()
+    handler.removeCallbacks(periodicCheck)
+    handler.postDelayed(periodicCheck, CHECK_INTERVAL_MS)
+  }
+
+  override fun onPause() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    handler.removeCallbacks(periodicCheck)
+    super.onPause()
+  }
+
+  /**
+   * A2: filterTouchesWhenObscured (set above) drops a touch that arrives
+   * while another app draws over this one; tell JS too, so the login screen
+   * can say why the tap did nothing.
+   */
+  override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    val obscured =
+      ev.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED != 0 ||
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+          ev.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED != 0)
+    if (obscured && ev.actionMasked == MotionEvent.ACTION_DOWN) {
+      val now = SystemClock.uptimeMillis()
+      if (now - lastOverlayEvent > 3000) {
+        lastOverlayEvent = now
+        DeviceSecurityModule.emitOverlay()
+      }
+    }
+    return super.dispatchTouchEvent(ev)
+  }
+
+  private val handler = Handler(Looper.getMainLooper())
+  private var lastOverlayEvent = 0L
+  private var blocked = false
+  private val periodicCheck = object : Runnable {
+    override fun run() {
+      runIntegrityCheck()
+      handler.postDelayed(this, CHECK_INTERVAL_MS)
+    }
+  }
+
+  /** The checks take a moment (Frida port probe): off the UI thread. */
+  private fun runIntegrityCheck() {
+    if (!DeviceIntegrity.enabled || blocked) return
+    thread(name = "device-integrity") {
+      val result = DeviceIntegrity.check()
+      if (result.compromised) runOnUiThread { blockApp(result) }
+    }
+  }
+
+  /** Says why, then closes the app: no login, no use. */
+  private fun blockApp(result: DeviceIntegrity.Result) {
+    if (blocked || isFinishing) return
+    blocked = true
+    handler.removeCallbacks(periodicCheck)
+    AlertDialog.Builder(this)
+      .setTitle("Device not supported")
+      .setMessage(
+        "ForceFlow cannot run on this device (" + result.reasons.joinToString(", ") + "). " +
+          "This protects your account and the company's data. Use the app on a " +
+          "phone that is not rooted and has no debugging or app-hooking tools.",
+      )
+      .setCancelable(false)
+      .setPositiveButton("Close") { _, _ ->
+        finishAndRemoveTask()
+        exitProcess(0)
+      }
+      .show()
   }
 
   /**
@@ -117,86 +188,7 @@ class MainActivity : ReactActivity() {
     ViewCompat.requestApplyInsets(content)
   }
 
-  /**
-   * Returns true if Frida, Objection (Frida-based) or Xposed / LSPosed
-   * appears to be present: their classes, their libraries mapped into this
-   * process, the Frida server's files, or its default port.
-   */
-  private fun isInstrumentationPresent(): Boolean {
-    val hookClasses = listOf(
-      "de.robv.android.xposed.XposedBridge",
-      "de.robv.android.xposed.XposedHelpers",
-    )
-    val classFound = hookClasses.any { name ->
-      try {
-        Class.forName(name)
-        true
-      } catch (_: Throwable) {
-        false
-      }
-    }
-
-    val mapsFound = try {
-      java.io.File("/proc/self/maps").useLines { lines ->
-        lines.any { line ->
-          val l = line.lowercase()
-          l.contains("frida") || l.contains("libgadget") ||
-            l.contains("xposed") || l.contains("lsposed") ||
-            l.contains("substrate")
-        }
-      }
-    } catch (_: Exception) {
-      false
-    }
-
-    val fridaFiles = listOf(
-      "/data/local/tmp/frida-server",
-      "/data/local/tmp/re.frida.server",
-      "/system/bin/frida-server",
-      "/system/xbin/frida-server",
-    ).any { java.io.File(it).exists() }
-
-    // Frida server's default port, 27042 (0x69A2), listening locally.
-    val fridaPort = listOf("/proc/net/tcp", "/proc/net/tcp6").any { path ->
-      try {
-        java.io.File(path).useLines { lines ->
-          lines.any { it.contains(":69A2 ", ignoreCase = true) }
-        }
-      } catch (_: Exception) {
-        false
-      }
-    }
-
-    return classFound || mapsFound || fridaFiles || fridaPort
-  }
-
-  /**
-   * Returns true if a debugger is attached to the process.
-   * Uses Android's native Debug API for reliable detection in production builds.
-   */
-  private fun isDebuggerAttached(): Boolean {
-    if (BuildConfig.DEBUG) return false
-    return android.os.Debug.isDebuggerConnected()
-  }
-
-  /**
-   * Returns true if the device appears to be rooted.
-   * Checks for common su binaries and root indicators.
-   */
-  private fun isRootPresent(): Boolean {
-    val rootBinaries = listOf("su", "magisk", "superuser", "superSU")
-    val checkPaths = listOf("/sbin", "/system/bin", "/system/xbin", "/vendor/bin", "/proc")
-    val binaryFound = rootBinaries.any { binary ->
-      checkPaths.any { path -> java.io.File("$path/$binary").exists() } ||
-        try {
-          java.lang.Runtime.getRuntime().exec("which $binary").inputStream.bufferedReader().readText().trim().isNotEmpty()
-        } catch (_: Exception) {
-          false
-        }
-    }
-    return binaryFound ||
-      java.io.File("/system/app/SuperSU").exists() ||
-      java.io.File("/system/xbin/su").exists() ||
-      java.io.File("/system/bin/su").exists()
+  companion object {
+    private const val CHECK_INTERVAL_MS = 15_000L
   }
 }

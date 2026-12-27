@@ -138,6 +138,7 @@ const AddDistributorForm: React.FC<Props> = ({
             error={err('mobile')}
             keyboardType="number-pad"
             maxLength={10}
+            privateField
           />
         </View>
         <View style={{flex: 1}}>
@@ -164,6 +165,7 @@ const AddDistributorForm: React.FC<Props> = ({
         error={err('gst_no')}
         autoCapitalize="characters"
         maxLength={15}
+        privateField
       />
 
       <ReusableDropdown

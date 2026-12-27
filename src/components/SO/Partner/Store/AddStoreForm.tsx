@@ -470,20 +470,32 @@ const AddStoreForm: React.FC<Props> = memo(({
         <View style={styles.flex1}>
           <ReusableInput
             label="PAN No"
+            placeholder="ABCDE1234F"
             value={values.pan_no}
-            onChangeText={handleChange('pan_no')}
+            onChangeText={t =>
+              setFieldValue('pan_no', t.toUpperCase().replace(/[^0-9A-Z]/g, ''))
+            }
             onBlur={() => handleBlur('pan_no')}
             error={touched.pan_no && errors.pan_no}
+            autoCapitalize="characters"
+            maxLength={10}
+            privateField
             marginBottom={0}
           />
         </View>
         <View style={styles.flex1}>
           <ReusableInput
             label="GST No"
+            placeholder="27ABCDE1234F1Z5"
             value={values.gst_no}
-            onChangeText={handleChange('gst_no')}
+            onChangeText={t =>
+              setFieldValue('gst_no', t.toUpperCase().replace(/[^0-9A-Z]/g, ''))
+            }
             onBlur={() => handleBlur('gst_no')}
             error={touched.gst_no && errors.gst_no}
+            autoCapitalize="characters"
+            maxLength={15}
+            privateField
             marginBottom={0}
           />
         </View>

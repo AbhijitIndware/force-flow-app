@@ -353,7 +353,6 @@ const ExpenseApprovalDetailComponent = ({
     ? {
         uri: previewUrl,
         headers: buildAuthHeaders({
-          sId: authState.sId || secureSession?.sid,
           zone: authState.employee?.zone || secureSession?.zone,
           api_key: authState.api_credentials?.api_key || secureSession?.api_key,
           api_secret:

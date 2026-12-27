@@ -153,6 +153,7 @@ const AddPurchaseForm: React.FC<Props> = ({
         onBlur={() => handleBlur('mobile')}
         error={touched.mobile && errors.mobile}
         keyboardType="numeric"
+        privateField
       />
       <ReusableInput
         label="Email"

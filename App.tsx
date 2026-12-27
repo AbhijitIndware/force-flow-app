@@ -3,7 +3,7 @@ import {Platform, StatusBar, useColorScheme} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
 import {Provider} from 'react-redux';
 import {PersistGate} from 'redux-persist/integration/react';
-import {persistor, store} from './src/store/store';
+import {LEGACY_PERSIST_KEY, persistor, store} from './src/store/store';
 import MainNavigation, {
   FullScreenLoader,
 } from './src/screens/MainNavigation/MainNavigation';
@@ -39,6 +39,8 @@ import {openStoreApprovalNotification} from './src/utils/storeApprovalNotificati
 import {fcmApi} from './src/features/fcm/fccm-api';
 import {restoreSession} from './src/features/auth/auth';
 import {loadSecureSession} from './src/utils/secureStorage';
+import {loadDeviceId} from './src/utils/deviceId';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {baseApi} from './src/features/base/base-api';
 
 // Sunday / holiday work: a request or decision changes what Home allows
@@ -126,6 +128,10 @@ function App(): React.JSX.Element {
     // before the navigation tree mounts. authSlice is no longer persisted to
     // AsyncStorage, so this is the only cold-start source of truth.
     (async () => {
+      // Before any API call: every call carries this install's id (A11).
+      await loadDeviceId();
+      // Unencrypted state saved by older versions (A13): delete it.
+      AsyncStorage.removeItem(LEGACY_PERSIST_KEY).catch(() => {});
       const session = await loadSecureSession();
       store.dispatch(restoreSession(session));
       setSessionRestored(true);

@@ -85,6 +85,10 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 31
         versionName "7.4.1"
+        // Root / Frida / debugger / emulator checks (security retest A1). Off in
+        // debug builds always; a build type for testers may set this false,
+        // but the build Deloitte retests must keep it true.
+        buildConfigField "boolean", "SECURITY_CHECKS", "true"
     }
     signingConfigs {
         debug {

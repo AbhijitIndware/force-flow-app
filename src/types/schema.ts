@@ -4,10 +4,35 @@ import { FORBIDDEN_NAME_CHARACTERS } from '../utils/security';
 const forbiddenNameTest = (value?: string | null) =>
   !value || !FORBIDDEN_NAME_CHARACTERS.test(value);
 
+// Never sent with a blank user id or password: the server counts a blank
+// password as a failed try towards the lockout.
 export const loginSchema = Yup.object().shape({
-  usr: Yup.string().required('UserId is required'),
-  pwd: Yup.string().required('Password is required'),
+  usr: Yup.string()
+    .required('UserId is required')
+    .test('not-blank', 'UserId is required', v => !!v?.trim()),
+  pwd: Yup.string()
+    .required('Password is required')
+    .test('not-blank', 'Password is required', v => !!v?.trim()),
 });
+
+// PAN and GSTIN formats, as the server checks them (empty is allowed).
+// PAN: ABCDE1234F. GSTIN: 2-digit state code + PAN + 3, e.g. 27ABCDE1234F1Z5.
+export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+export const GST_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]{3}$/;
+const optionalPan = Yup.string()
+  .nullable()
+  .test(
+    'pan-format',
+    'PAN has 10 characters, like ABCDE1234F',
+    v => !v || PAN_PATTERN.test(v),
+  );
+const optionalGst = Yup.string()
+  .nullable()
+  .test(
+    'gst-format',
+    'GST No. has 15 characters, like 27ABCDE1234F1Z5',
+    v => !v || GST_PATTERN.test(v),
+  );
 
 // Create / Update Distributor: a Sub Stockist only. The group is read-only
 // (the server sets it) and there is no SAP code (System Code comes from the
@@ -23,7 +48,7 @@ export const distributorSchema = Yup.object().shape({
   email: Yup.string()
     .email('Please enter a valid email address')
     .required('Email address is required'),
-  gst_no: Yup.string().matches(/^$|^[0-9A-Z]{15}$/, 'GST No. has 15 characters'),
+  gst_no: optionalGst,
   zone: Yup.string().required('Please select a zone'),
   state: Yup.string().required('Please select a state'),
   city: Yup.string(),
@@ -48,8 +73,9 @@ export const storeSchema = Yup.object().shape({
   map_location: Yup.string().required('Map location is required'),
   // start_time: Yup.string().required('Start time is required'),
   // end_time: Yup.string().required('End time is required'),
-  // pan_no: Yup.string().required('PAN No. is required'),
-  // gst_no: Yup.string().required('GST No. is required'),
+  // Optional; when filled, the format the server checks.
+  pan_no: optionalPan,
+  gst_no: optionalGst,
   city: Yup.string().required('City is required'),
   pin_code: Yup.string().required('PIN code is required'),
   distributor: Yup.string().required('Distributor is required'),

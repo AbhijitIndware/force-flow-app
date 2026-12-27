@@ -14,23 +14,29 @@ import { tadaApiV2, tadaV2Slice } from '../features/tada/tadaApiv2';
 import { fcmApi } from '../features/fcm/fccm-api';
 import { userManualApi } from '../features/user-manual/user-manual-api';
 
-const persistConfig = {
-  key: 'root',
+// AsyncStorage is not encrypted (security retest A13). The only thing kept
+// across restarts is the store picked for check-in (a store code), which Mark
+// Activity reads after the app is reopened. Everything else is fetched again
+// on start; the key and secret live in the Keychain.
+const pjpPersistConfig = {
+  key: 'pjp',
   storage: AsyncStorage,
-  // Never persist authentication state (sid, api_key/api_secret, user PII) to
-  // AsyncStorage. Credentials live in the secure Keychain instead.
-  blacklist: ['authSlice'],
+  whitelist: ['selectedStore'],
 };
 
-const authReducer = combineReducers({
+// What versions up to 7.4.1 saved: every slice but auth, unencrypted.
+export const LEGACY_PERSIST_KEY = 'persist:root';
+
+// The name stays `persistedReducer` (screens read state.persistedReducer.*);
+// only pjpSlice.selectedStore is actually persisted.
+const persistedReducer = combineReducers({
   authSlice: authSlice.reducer,
-  pjpSlice: pjpSlice.reducer,
+  pjpSlice: persistReducer(pjpPersistConfig, pjpSlice.reducer),
   tadaSlice: tadaSlice.reducer,
   promoterSlice: promoterSlice.reducer,
   distributorSlice: distributorSlice.reducer,
   tadaV2Slice: tadaV2Slice.reducer
 });
-const persistedReducer = persistReducer(persistConfig, authReducer);
 
 export const store = configureStore({
   reducer: {
