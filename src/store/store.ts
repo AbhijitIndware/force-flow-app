@@ -1,4 +1,8 @@
-import { combineReducers, configureStore } from '@reduxjs/toolkit';
+import {
+  combineReducers,
+  configureStore,
+  createListenerMiddleware,
+} from '@reduxjs/toolkit';
 import { persistReducer, persistStore } from 'redux-persist';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authApi, authSlice } from '../features/auth/auth';
@@ -38,6 +42,27 @@ const persistedReducer = combineReducers({
   tadaV2Slice: tadaV2Slice.reducer
 });
 
+// Every logout (profile screen, or a 401 when the key expired / the device
+// was signed out) empties every API cache, so the next person to sign in on
+// this phone never sees the previous user's data.
+const logoutListener = createListenerMiddleware();
+logoutListener.startListening({
+  type: 'authSlice/logout',
+  effect: (_action, listenerApi) => {
+    [
+      authApi,
+      dropdownApi,
+      baseApi,
+      promoterBaseApi,
+      tadaApi,
+      distributorBaseApi,
+      tadaApiV2,
+      fcmApi,
+      userManualApi,
+    ].forEach(api => listenerApi.dispatch(api.util.resetApiState() as any));
+  },
+});
+
 export const store = configureStore({
   reducer: {
     persistedReducer,
@@ -53,7 +78,7 @@ export const store = configureStore({
     [userManualApi.reducerPath]: userManualApi.reducer
   },
   middleware: getDefaultMiddleware =>
-    getDefaultMiddleware({ serializableCheck: false }).concat([
+    getDefaultMiddleware({ serializableCheck: false }).prepend(logoutListener.middleware).concat([
       authApi.middleware,
       dropdownApi.middleware,
       baseApi.middleware,

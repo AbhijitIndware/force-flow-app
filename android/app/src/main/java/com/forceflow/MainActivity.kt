@@ -3,8 +3,6 @@ package com.forceflow
 import android.app.AlertDialog
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -83,23 +81,19 @@ class MainActivity : ReactActivity() {
       setRecentsScreenshotEnabled(false)
     }
 
-    // Runtime protection (A1): root, Frida / objection, Xposed, debugger.
+    // Runtime protection (A1): root, Frida / objection, Xposed, debugger,
+    // emulator. Checked when the app opens and again at login (LoginScreen),
+    // never while it is in use: no closing in the middle of an order.
     runIntegrityCheck()
   }
 
   override fun onResume() {
     super.onResume()
     ScreenPrivacy.onResume(this)
-    // Frida can attach to the app once it is running: check again on every
-    // return, and every few seconds while it is open.
-    runIntegrityCheck()
-    handler.removeCallbacks(periodicCheck)
-    handler.postDelayed(periodicCheck, CHECK_INTERVAL_MS)
   }
 
   override fun onPause() {
     ScreenPrivacy.onPause(this)
-    handler.removeCallbacks(periodicCheck)
     super.onPause()
   }
 
@@ -123,15 +117,8 @@ class MainActivity : ReactActivity() {
     return super.dispatchTouchEvent(ev)
   }
 
-  private val handler = Handler(Looper.getMainLooper())
   private var lastOverlayEvent = 0L
   private var blocked = false
-  private val periodicCheck = object : Runnable {
-    override fun run() {
-      runIntegrityCheck()
-      handler.postDelayed(this, CHECK_INTERVAL_MS)
-    }
-  }
 
   /** The checks take a moment (Frida port probe): off the UI thread. */
   private fun runIntegrityCheck() {
@@ -146,7 +133,6 @@ class MainActivity : ReactActivity() {
   private fun blockApp(result: DeviceIntegrity.Result) {
     if (blocked || isFinishing) return
     blocked = true
-    handler.removeCallbacks(periodicCheck)
     AlertDialog.Builder(this)
       .setTitle("Device not supported")
       .setMessage(
@@ -182,9 +168,5 @@ class MainActivity : ReactActivity() {
       insets
     }
     ViewCompat.requestApplyInsets(content)
-  }
-
-  companion object {
-    private const val CHECK_INTERVAL_MS = 15_000L
   }
 }

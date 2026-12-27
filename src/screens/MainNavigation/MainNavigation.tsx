@@ -8,7 +8,7 @@ import ForgotPasswordScreen from '../AuthScreen/ForgotPasswordScreen';
 import SignupScreen from '../AuthScreen/SignupScreen';
 import UserManualScreen from '../UserManualScreen/UserManualScreen';
 import UserManualVideoScreen from '../UserManualScreen/UserManualVideoScreen';
-import {useAppDispatch, useAppSelector} from '../../store/hook';
+import {useAppSelector} from '../../store/hook';
 import {
   Text,
   View,
@@ -20,11 +20,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {
-  useCheckSessionQuery,
-  setSessionExpired,
-  performLogout,
-} from '../../features/auth/auth';
+import {useCheckSessionQuery} from '../../features/auth/auth';
 import DistributorNavigation from '../Distributor/DistributorNavigation/DistributorNavigation';
 import NetInfo from '@react-native-community/netinfo';
 import {Colors} from '../../utils/colors';
@@ -37,7 +33,6 @@ const AuthStack = createStackNavigator<MainNavigationStackParamList>();
 const AppStack = createStackNavigator<MainNavigationStackParamList>();
 
 const MainNavigation = () => {
-  const dispatch = useAppDispatch();
   const [isConnected, setIsConnected] = React.useState<boolean>(true);
 
   // ── Global session-expired flag (set by any 401 across all API slices) ──
@@ -90,7 +85,6 @@ const MainNavigation = () => {
   );
 
   const {
-    data,
     isLoading,
     error: sessionError,
   } = useCheckSessionQuery(undefined, {
@@ -99,20 +93,11 @@ const MainNavigation = () => {
     refetchOnMountOrArgChange: true,
   });
 
-  React.useEffect(() => {
-    if (
-      (sessionError as any)?.data?.message?.valid === false &&
-      (sessionError as any)?.status === 401
-    ) {
-      dispatch(setSessionExpired(true));
-      // Small delay so the user can read the banner before being logged out
-      const timer = setTimeout(() => {
-        dispatch(setSessionExpired(false));
-        dispatch(performLogout());
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [sessionError, data]);
+  // A 401 here (key expired after days unused, or this device signed out)
+  // is handled in features/utility.ts: banner, then logout to the login
+  // screen. Until then keep the loader up: the home screen must not open and
+  // fire calls with a key the server no longer accepts.
+  const sessionRefused = (sessionError as any)?.status === 401;
 
   // ── Network connectivity listener ─────────────────────────────────────────
   React.useEffect(() => {
@@ -123,8 +108,13 @@ const MainNavigation = () => {
   }, []);
 
   // Show loader while validating session
-  if (isLoading) {
-    return <FullScreenLoader />;
+  if (isLoading || sessionRefused) {
+    return (
+      <View style={{flex: 1}}>
+        <FullScreenLoader />
+        {sessionExpired && <SessionExpiredBanner />}
+      </View>
+    );
   }
 
   if (updateRequired) {

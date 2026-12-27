@@ -64,6 +64,9 @@ export const baseQuery = fetchBaseQuery({
 });
 
 
+// True from the first 401 until the logout it triggers has run.
+let endingSession = false;
+
 // Runs a request, retrying once on 503, and applies the app-wide handling
 // for 401 / 426 / 429 and other errors.
 const withGuards =
@@ -84,14 +87,19 @@ const withGuards =
           ?.api_credentials?.api_key || getCachedSecureSession()?.api_key
       );
       if (status === 401 && signedIn) {
-        // App key expired, or this device signed out (on another phone, or by
-        // an admin): show the session-expired banner, then log out.
-        api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: true});
-        setTimeout(() => {
-          api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: false});
-          clearSecureSession();
-          api.dispatch({type: LOGOUT_TYPE});
-        }, 3000);
+        // App key expired (unused for too long), or this device signed out (on
+        // another phone, or by an admin): show the session-expired banner, then
+        // log out. Several calls fail at once; only the first one acts.
+        if (!endingSession) {
+          endingSession = true;
+          api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: true});
+          setTimeout(() => {
+            clearSecureSession();
+            api.dispatch({type: LOGOUT_TYPE});
+            api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: false});
+            endingSession = false;
+          }, 3000);
+        }
       } else if (status === 426) {
         // Upgrade Required: this app version is no longer accepted.
         api.dispatch({

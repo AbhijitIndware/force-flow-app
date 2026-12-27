@@ -11,10 +11,13 @@ import java.net.Socket
  * Runtime protection (security retest CT-2, A1): root, Frida / objection, a
  * hooking framework (Xposed / LSPosed), an attached debugger, and an emulator.
  *
- * Frida can attach to the app after it has started (objection does exactly
- * that), so this is run at start, on every return to the app, every few
- * seconds while it is open, and right before login. See MainActivity and
- * DeviceSecurityModule.
+ * Run when the app opens (MainActivity) and right before login
+ * (DeviceSecurityModule, from the login screen). Not while the app is in use,
+ * so a check never closes it in the middle of an order or a check-in.
+ *
+ * Every signal here must be something a stock phone never shows: a false
+ * "rooted" or "emulator" locks a field user out. Weak hints (test-keys, a
+ * "generic" fingerprint, GLib thread names) are deliberately left out.
  *
  * Off in debug builds, and when SECURITY_CHECKS is false (build.gradle).
  */
@@ -73,8 +76,8 @@ object DeviceIntegrity {
     val path = System.getenv("PATH").orEmpty().split(':')
     if (path.any { it.isNotBlank() && File(it, "su").exists() }) return true
 
-    // A release ROM is signed with release-keys.
-    if (Build.TAGS?.contains("test-keys") == true) return true
+    // Not used: Build.TAGS "test-keys". Some stock budget phones ship with
+    // it, and on its own it says nothing about root.
 
     // Magisk's mount, seen from inside this process.
     return readLines("/proc/self/mounts").any { it.contains("magisk", ignoreCase = true) }
@@ -87,12 +90,13 @@ object DeviceIntegrity {
     val maps = readLines("/proc/self/maps")
     if (maps.any { l ->
         val s = l.lowercase()
-        s.contains("frida") || s.contains("gum-js") || s.contains("gadget") ||
+        s.contains("frida") || s.contains("gum-js") || s.contains("libgadget") ||
           s.contains("linjector")
       }) return true
 
-    // Threads Frida starts inside the process it attaches to.
-    val fridaThreads = setOf("gmain", "gum-js-loop", "gdbus", "pool-frida", "frida-main-loop")
+    // Threads Frida starts inside the process it attaches to. (Not the
+    // generic GLib names gmain / gdbus: other native libraries use them too.)
+    val fridaThreads = setOf("gum-js-loop", "pool-frida", "frida-main-loop")
     val tasks = File("/proc/self/task").listFiles().orEmpty()
     if (tasks.any { t ->
         val name = readText(File(t, "comm")).trim()
@@ -178,8 +182,9 @@ object DeviceIntegrity {
     val model = Build.MODEL.orEmpty()
     val hw = Build.HARDWARE.orEmpty()
     val product = Build.PRODUCT.orEmpty()
-    return fp.startsWith("generic") || fp.contains("emulator") ||
-      fp.contains("sdk_gphone") ||
+    // Not a bare "generic" fingerprint: some vendor builds use it. Real
+    // emulators also report ranchu / goldfish hardware or an SDK product.
+    return fp.contains("emulator") || fp.contains("sdk_gphone") ||
       model.contains("Emulator") || model.contains("Android SDK built for") ||
       hw == "goldfish" || hw == "ranchu" ||
       product.contains("sdk_gphone") || product == "sdk" || product.contains("vbox") ||
