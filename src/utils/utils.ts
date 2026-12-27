@@ -299,7 +299,7 @@ export const getStoreLabel = (item: any) => {
   return label;
 };
 
-export const APP_VERSION = '7.4.1';
+export const APP_VERSION = '7.4.2';
 
 /**
  * Rupee amount with Indian commas and at most 2 decimals, e.g.
