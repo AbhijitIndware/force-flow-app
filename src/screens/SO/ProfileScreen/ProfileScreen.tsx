@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {useSecureScreen} from '../../../hooks/useSecureScreen';
 import {flexCol} from '../../../utils/styles';
 import {Colors} from '../../../utils/colors';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -40,6 +41,7 @@ type Props = {
 };
 
 const ProfileScreen = ({navigation}: Props) => {
+  useSecureScreen();
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const onRefresh = useCallback(() => {
     setRefreshing(true);

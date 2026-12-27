@@ -1,5 +1,6 @@
 /* eslint-disable react-native/no-inline-styles */
 import React from 'react';
+import {useSecureScreen} from '../../../hooks/useSecureScreen';
 import {
     SafeAreaView,
     ScrollView,
@@ -73,6 +74,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 const DistributorProfileScreen = ({ navigation }: any) => {
+  useSecureScreen();
     const distributor: DistributorInfo | null = useAppSelector(
         state => (state?.persistedReducer as any)?.authSlice?.distributor ?? null,
     );

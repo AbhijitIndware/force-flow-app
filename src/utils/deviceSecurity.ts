@@ -18,6 +18,7 @@ const Native = NativeModules.DeviceSecurity as
       check: () => Promise<DeviceCheck>;
       exitApp: () => void;
       newDeviceId: () => Promise<string>;
+      setSecureScreen?: (enabled: boolean) => void;
     }
   | undefined;
 
@@ -48,4 +49,21 @@ export function onScreenOverlay(listener: () => void): () => void {
   if (Platform.OS !== 'android') return () => {};
   const sub = DeviceEventEmitter.addListener('DeviceSecurityOverlay', listener);
   return () => sub.remove();
+}
+
+// Screens that block screenshots, screen recording and the recents preview.
+// A count: going from one sensitive screen to another, the new one can take
+// focus before the old one lets go, and the screen must stay blocked.
+let secureScreens = 0;
+
+export function acquireSecureScreen(): () => void {
+  secureScreens += 1;
+  if (secureScreens === 1) Native?.setSecureScreen?.(true);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    secureScreens = Math.max(0, secureScreens - 1);
+    if (secureScreens === 0) Native?.setSecureScreen?.(false);
+  };
 }

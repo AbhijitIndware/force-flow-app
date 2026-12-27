@@ -16,6 +16,7 @@ import kotlin.system.exitProcess
  *   DeviceSecurity.check()      the integrity checks, e.g. right before login
  *   DeviceSecurity.exitApp()    close the app after the "not supported" message
  *   DeviceSecurity.newDeviceId() a random id for this install (A11)
+ *   DeviceSecurity.setSecureScreen(on) block screenshots on a sensitive screen
  * and the "DeviceSecurityOverlay" event when a touch arrives while another
  * app draws over this one.
  */
@@ -53,6 +54,11 @@ class DeviceSecurityModule(context: ReactApplicationContext) :
   fun exitApp() {
     currentActivity?.finishAndRemoveTask()
     exitProcess(0)
+  }
+
+  @ReactMethod
+  fun setSecureScreen(enabled: Boolean) {
+    ScreenPrivacy.setSensitive(currentActivity, enabled)
   }
 
   @ReactMethod

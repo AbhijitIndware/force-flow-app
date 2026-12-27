@@ -9,6 +9,7 @@ import {
   Dimensions,
   View,
 } from 'react-native';
+import {useSecureScreen} from '../../../hooks/useSecureScreen';
 import {useEffect, useRef, useState} from 'react';
 import {useFormik} from 'formik';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -69,6 +70,7 @@ const initial = {
 const DEFAULT_GROUP = 'Sub Stockist';
 
 const AddDistributorScreen = ({navigation, route}: Props) => {
+  useSecureScreen();
   const distributorId: string | undefined = route?.params?.distributorId;
   const userZone = useAppSelector(
     s => s.persistedReducer.authSlice.employee?.zone,

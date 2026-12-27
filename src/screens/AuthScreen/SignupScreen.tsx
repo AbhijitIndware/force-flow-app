@@ -11,6 +11,7 @@ import {
   Text,
   TouchableOpacity,
 } from 'react-native';
+import {useSecureScreen} from '../../hooks/useSecureScreen';
 import React, {useCallback, useState} from 'react';
 import {flexCol} from '../../utils/styles';
 import {Colors} from '../../utils/colors';
@@ -34,6 +35,7 @@ type Props = {
 };
 
 const SignupScreen = ({navigation, route}: Props) => {
+  useSecureScreen();
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const onRefresh = useCallback(() => {
     setRefreshing(true);

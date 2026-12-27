@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
 } from 'react-native';
+import {useSecureScreen} from '../../hooks/useSecureScreen';
 import React, {useState} from 'react';
 import {flexCol, flexRow} from '../../utils/styles';
 import {Colors} from '../../utils/colors';
@@ -70,6 +71,7 @@ const formatLockoutTime = (totalSeconds: number): string => {
 };
 
 const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
+  useSecureScreen();
   // reset: RTK Query keeps a mutation's arguments, the password among them,
   // in the store until reset (security retest A16).
   const [login, {isLoading, reset: resetLogin}] = useLoginMutation();

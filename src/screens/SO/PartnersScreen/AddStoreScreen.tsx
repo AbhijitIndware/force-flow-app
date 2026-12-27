@@ -8,6 +8,7 @@ import {
   Dimensions,
   View,
 } from 'react-native';
+import {useSecureScreen} from '../../../hooks/useSecureScreen';
 import {useEffect, useRef, useState, useCallback, useMemo} from 'react';
 import {useFormik} from 'formik';
 import Toast from 'react-native-toast-message';
@@ -173,6 +174,7 @@ const mapStoreDetailToForm = (detail: StoreDataById): any => {
 };
 
 const AddStoreScreen = ({navigation, route}: Props) => {
+  useSecureScreen();
   const {storeId, approveStore} = (route?.params ?? {}) as {
     storeId?: string;
     approveStore?: StoreForApproval;

@@ -12,8 +12,8 @@ import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
 import com.facebook.react.modules.network.OkHttpClientProvider
 import com.forceflow.security.DeviceSecurityPackage
+import com.forceflow.security.NoCookieJarContainer
 import okhttp3.ConnectionSpec
-import okhttp3.CookieJar
 import java.io.OutputStream
 import java.io.PrintStream
 import com.facebook.react.soloader.OpenSourceMergedSoMapping
@@ -79,7 +79,7 @@ class MainApplication : Application(), ReactApplication {
     OkHttpClientProvider.setOkHttpClientFactory {
       OkHttpClientProvider.createClientBuilder(this)
         .connectionSpecs(listOf(ConnectionSpec.RESTRICTED_TLS))
-        .cookieJar(CookieJar.NO_COOKIES)
+        .cookieJar(NoCookieJarContainer())
         .build()
     }
     try {

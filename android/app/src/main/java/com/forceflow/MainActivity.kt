@@ -8,7 +8,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,6 +17,7 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnable
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.forceflow.security.DeviceIntegrity
 import com.forceflow.security.DeviceSecurityModule
+import com.forceflow.security.ScreenPrivacy
 import com.zoontek.rnbootsplash.RNBootSplash
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
@@ -77,8 +77,8 @@ class MainActivity : ReactActivity() {
 
     // Recent-apps list (A2): never show this app's screen there (e.g. the
     // login page with a typed password). Android 13+ has a switch for it;
-    // older versions get FLAG_SECURE while in the background (onPause), so
-    // screenshots still work while the app is open.
+    // older versions get FLAG_SECURE while in the background (ScreenPrivacy).
+    // Sensitive screens block screenshots while shown; the rest allow them.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       setRecentsScreenshotEnabled(false)
     }
@@ -89,9 +89,7 @@ class MainActivity : ReactActivity() {
 
   override fun onResume() {
     super.onResume()
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-      window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    }
+    ScreenPrivacy.onResume(this)
     // Frida can attach to the app once it is running: check again on every
     // return, and every few seconds while it is open.
     runIntegrityCheck()
@@ -100,9 +98,7 @@ class MainActivity : ReactActivity() {
   }
 
   override fun onPause() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-    }
+    ScreenPrivacy.onPause(this)
     handler.removeCallbacks(periodicCheck)
     super.onPause()
   }
