@@ -99,7 +99,8 @@ const changedFields = (
   return Object.keys(out).length ? out : undefined;
 };
 
-/** A quick check before sending; the server checks again. */
+/** A quick check before sending; the server checks again. GST is left to the
+ *  server, so its own message ("GST No must be 15 characters like ...") shows. */
 const problemIn = (data?: DistributorCorrection): string | undefined => {
   if (!data) {
     return undefined;
@@ -112,9 +113,6 @@ const problemIn = (data?: DistributorCorrection): string | undefined => {
   }
   if (data.pin_code !== undefined && data.pin_code && !/^\d{6}$/.test(data.pin_code)) {
     return 'PIN Code must be 6 digits.';
-  }
-  if (data.gst_no !== undefined && data.gst_no && data.gst_no.length !== 15) {
-    return 'GST No. must be 15 characters.';
   }
   if (
     data.email !== undefined &&
@@ -240,13 +238,24 @@ const DistributorApprovalDetail = ({
         ...(corrections ? {data: corrections} : {}),
       }).unwrap();
       finish(res, `${name} is approved.`, 'Distributor not approved.');
+      if (res?.message?.status !== 'success' && corrections) {
+        setSheet(null);
+        setEditing(true);
+      }
     } catch (err: any) {
+      // A refused correction (e.g. GST format): the server's own message,
+      // and back to the fields so the RSM can fix it.
       Toast.show({
         type: 'error',
-        text1: 'Distributor not approved',
-        text2: getUserFacingError(err, 'Something went wrong. Please try again.'),
+        text1: getUserFacingError(err, 'Distributor not approved. Please try again.'),
+        text2: corrections ? 'Correct it and approve again.' : undefined,
         position: 'top',
+        visibilityTime: 6000,
       });
+      if (corrections) {
+        setSheet(null);
+        setEditing(true);
+      }
     }
   };
 
