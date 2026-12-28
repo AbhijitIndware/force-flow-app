@@ -17,6 +17,7 @@ import { distributorBaseApi, distributorSlice } from '../features/base/distribut
 import { tadaApiV2, tadaV2Slice } from '../features/tada/tadaApiv2';
 import { fcmApi } from '../features/fcm/fccm-api';
 import { userManualApi } from '../features/user-manual/user-manual-api';
+import { clearCheckoutWatch } from '../utils/checkoutWatch';
 
 // AsyncStorage is not encrypted (security retest A13). The only thing kept
 // across restarts is the store picked for check-in (a store code), which Mark
@@ -49,6 +50,8 @@ const logoutListener = createListenerMiddleware();
 logoutListener.startListening({
   type: 'authSlice/logout',
   effect: (_action, listenerApi) => {
+    // The auto check-out service holds the sign-in: stop it and forget it.
+    clearCheckoutWatch();
     [
       authApi,
       dropdownApi,

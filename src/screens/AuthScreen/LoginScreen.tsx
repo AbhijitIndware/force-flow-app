@@ -32,6 +32,7 @@ import {
 } from 'lucide-react-native';
 import {useLoginMutation} from '../../features/auth/auth';
 import {saveSecureSession} from '../../utils/secureStorage';
+import {configureCheckoutWatch} from '../../utils/checkoutWatch';
 import {useRegisterFcmTokenMutation} from '../../features/fcm/fccm-api';
 import {getFcmToken} from '../../utils/fcm';
 import Toast from 'react-native-toast-message';
@@ -153,6 +154,8 @@ const LoginScreen = ({navigation}: {navigation: NavigationProp}) => {
               designation: m.employee?.designation,
               user: m.user ?? null,
             });
+            // The auto check-out service signs its calls the same way.
+            configureCheckoutWatch();
             Toast.show({
               type: 'success',
               text1: getSafeServerMessage(res?.message?.message) ?? 'Success',

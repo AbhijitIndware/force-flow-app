@@ -4,6 +4,7 @@ import {
   ProductFeedbackItem,
   StockHistoryEntry,
   StoreForApproval,
+  DistributorForApproval,
   TeamTargetsShow,
 } from './baseType';
 import {UserManualVideo} from './userManualType';
@@ -186,6 +187,13 @@ export type SoAppStackParamList = {
   StoresToApproveScreen: undefined;
   // From the list: store. From a notification: storeId only (looked up).
   StoreApprovalDetailScreen: {store?: StoreForApproval; storeId?: string};
+  // RSM: new and edited distributors of the zone (7.5.0).
+  DistributorsToApproveScreen: undefined;
+  // From the list: distributor. From a notification: distributorId (looked up).
+  DistributorApprovalDetailScreen: {
+    distributor?: DistributorForApproval;
+    distributorId?: string;
+  };
   LeaveScreen: undefined;
   DirectCheckInScreen: undefined;
   ApplyLeaveScreen: {leaveTypes?: string[]} | undefined;

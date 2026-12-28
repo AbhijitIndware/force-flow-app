@@ -1,4 +1,5 @@
 /* eslint-disable react-native/no-inline-styles */
+import { startCheckoutWatch } from '../../../utils/checkoutWatch';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -219,6 +220,9 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
             getSafeServerMessage(res.message.message) ??
             'Activity check-in successful!',
         });
+        // Auto check-out when the user leaves the place, unless the server
+        // says not for this activity (mode "none").
+        startCheckoutWatch(res, locationName ?? '', currentLocation);
         setConfirmModalVisible(false);
         navigation.goBack();
       } else if (!res?.message?.success) {

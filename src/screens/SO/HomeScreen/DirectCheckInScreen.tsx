@@ -1,3 +1,4 @@
+import { startCheckoutWatch } from '../../../utils/checkoutWatch';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -112,6 +113,8 @@ const DirectCheckInScreen = ({ navigation }: Props) => {
         type: 'success',
         text1: getSafeServerMessage(res?.message?.message) ?? 'Checked in',
       });
+      // One reading at the RSM day end if still checked in (rule from the reply).
+      startCheckoutWatch(res, '', location);
       navigation.goBack();
     } catch (err: any) {
       const message =

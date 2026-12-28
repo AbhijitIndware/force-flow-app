@@ -83,8 +83,8 @@ android {
         applicationId "com.forceflow"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 32
-        versionName "7.4.2"
+        versionCode 33
+        versionName "7.5.0"
         // Root / Frida / debugger / emulator checks (security retest A1). Off in
         // debug builds always; a build type for testers may set this false,
         // but the build Deloitte retests must keep it true.
@@ -125,6 +125,14 @@ dependencies {
     implementation("com.facebook.react:react-android")
     implementation project(':react-native-vector-icons')
     implementation project(':react-native-fs')
+    // Fused location for the auto check-out service (checkout/). Same version
+    // react-native-geolocation-service resolves: 21+ breaks it (the client
+    // became an interface).
+    implementation "com.google.android.gms:play-services-location:18.0.0"
+    // Unit tests for the auto check-out rules (src/test). The real org.json:
+    // Android's own is a stub on the JVM.
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20180813"
     // implementation platform('com.google.firebase:firebase-bom:34.16.0')
     // implementation 'com.google.firebase:firebase-analytics'
 

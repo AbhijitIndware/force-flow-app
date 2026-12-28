@@ -11,6 +11,8 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.load
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
 import com.facebook.react.modules.network.OkHttpClientProvider
+import com.forceflow.checkout.CheckoutWatchPackage
+import com.forceflow.checkout.LoudBell
 import com.forceflow.security.DeviceSecurityPackage
 import com.forceflow.security.NoCookieJarContainer
 import okhttp3.ConnectionSpec
@@ -27,6 +29,8 @@ class MainApplication : Application(), ReactApplication {
             PackageList(this).packages.apply {
               // Root / Frida / debugger checks and the overlay warning (security retest A1, A2).
               add(DeviceSecurityPackage())
+              // Auto check-out from the phone while a check-in is open (7.5.0).
+              add(CheckoutWatchPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"
@@ -45,6 +49,10 @@ class MainApplication : Application(), ReactApplication {
     silenceStandardStreams()
     secureNetworking()
     SoLoader.init(this, OpenSourceMergedSoMapping)
+    // Before any push is shown: the server's important pushes use this channel (7.5.0).
+    try {
+      LoudBell.createChannel(this)
+    } catch (_: Exception) {}
     if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {
       // If you opted-in for the New Architecture, we load the native entry point for this app.
       load()

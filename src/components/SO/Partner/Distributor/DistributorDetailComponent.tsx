@@ -6,6 +6,11 @@ import {Fonts} from '../../../../constants';
 import {DistributorDetails} from '../../../../types/baseType';
 import {Colors} from '../../../../utils/colors';
 import {InfoRow, Section} from '../Store/StoreDetailComponent';
+import {
+  DistributorApprovalBadge,
+  DistributorApprovalNotice,
+} from './DistributorApprovalBadge';
+import {getDistributorApprovalStatus} from '../../../../utils/distributorApproval';
 
 type Props = {
   distributor: DistributorDetails;
@@ -34,8 +39,22 @@ const DistributorDetailComponent = ({distributor: d, navigation}: Props) => {
     v => !isEmpty(v),
   );
 
+  const openEdit = () =>
+    navigation.navigate('AddDistributorScreen', {distributorId: d.name});
+
   return (
     <View style={styles.container}>
+      {/* ---------- RSM approval (7.5.0): nothing when Approved ---------- */}
+      {getDistributorApprovalStatus(d) !== 'Approved' && (
+        <View style={styles.approval}>
+          <DistributorApprovalBadge distributor={d} />
+        </View>
+      )}
+      <DistributorApprovalNotice
+        distributor={d}
+        onEdit={d.can_edit === false ? undefined : openEdit}
+      />
+
       {/* ---------- Header Card ---------- */}
       {d.can_edit === true && (
         <View style={styles.headerCard}>
@@ -45,11 +64,7 @@ const DistributorDetailComponent = ({distributor: d, navigation}: Props) => {
           <TouchableOpacity
             style={styles.editBtn}
             accessibilityLabel="Edit Distributor"
-            onPress={() =>
-              navigation.navigate('AddDistributorScreen', {
-                distributorId: d.name,
-              })
-            }>
+            onPress={openEdit}>
             <Icon name="edit" size={20} color={Colors.white} />
           </TouchableOpacity>
         </View>
@@ -101,6 +116,10 @@ export default DistributorDetailComponent;
 const styles = StyleSheet.create({
   container: {
     padding: 16,
+  },
+
+  approval: {
+    marginBottom: 8,
   },
 
   headerCard: {

@@ -1,4 +1,5 @@
 /* eslint-disable react-native/no-inline-styles */
+import { startCheckoutWatch } from '../../../utils/checkoutWatch';
 import {
   Alert,
   Dimensions,
@@ -189,6 +190,8 @@ const CheckingScreen = ({ navigation }: Props) => {
             text1: getSafeServerMessage(res.message.message) ?? 'Success',
             position: 'top',
           });
+          // One reading at the shift end if still checked in (rule from the reply).
+          startCheckoutWatch(res, pickedStore?.store_name ?? '', payload.current_location);
           actions.resetForm();
           navigation.navigate('Home');
         } else {

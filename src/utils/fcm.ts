@@ -42,6 +42,9 @@ export function onFcmTokenRefresh(callback: (token: string) => void) {
   return onTokenRefresh(firebaseMessaging, callback);
 }
 
+/** Made natively at app start (LoudBell.kt), with the bell sound: never here. */
+export const LOUD_BELL_CHANNEL = 'loud_bell';
+
 export async function createNotificationChannel() {
   await notifee.createChannel({
     id: 'default',
@@ -62,7 +65,12 @@ export async function displayNotification(
     body,
     data,
     android: {
-      channelId: 'default',
+      // Important notices (server data.bell = "1") ring the loud bell when the
+      // app is open too; the channel follows the phone's silent / vibrate.
+      channelId:
+        Platform.OS === 'android' && String(data?.bell) === '1'
+          ? LOUD_BELL_CHANNEL
+          : 'default',
       importance: AndroidImportance.HIGH,
       smallIcon: smallIcon || 'ic_notification',
       color: '#FF6B35',

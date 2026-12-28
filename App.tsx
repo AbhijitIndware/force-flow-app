@@ -36,12 +36,20 @@ import {
   flushPendingNavigation,
 } from './src/utils/navigationRef';
 import {openStoreApprovalNotification} from './src/utils/storeApprovalNotification';
+import {openDistributorApprovalNotification} from './src/utils/distributorApprovalNotification';
 import {fcmApi} from './src/features/fcm/fccm-api';
 import {restoreSession} from './src/features/auth/auth';
 import {loadSecureSession} from './src/utils/secureStorage';
 import {loadDeviceId} from './src/utils/deviceId';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {baseApi} from './src/features/base/base-api';
+import {promoterBaseApi} from './src/features/base/promoter-base-api';
+import {flushCheckoutWatch, onAutoCheckedOut} from './src/utils/checkoutWatch';
+import {StillThereModal} from './src/components/ui/StillThereModal';
+import {
+  openCheckoutReminder,
+  openOutstationReminder,
+} from './src/utils/checkoutReminder';
 
 // Sunday / holiday work: a request or decision changes what Home allows
 // (get_pjp_next_action), so reload it and the day-off status.
@@ -93,6 +101,15 @@ function handleNotificationPress(data: Record<string, any>) {
     case 'store_approval':
       openStoreApprovalNotification(data);
       break;
+    case 'distributor_approval':
+      openDistributorApprovalNotification(data);
+      break;
+    case 'checkout_reminder':
+      openCheckoutReminder(data);
+      break;
+    case 'outstation_reminder':
+      openOutstationReminder(data);
+      break;
     default:
       navigate('NotificationListScreen');
   }
@@ -135,7 +152,19 @@ function App(): React.JSX.Element {
       const session = await loadSecureSession();
       store.dispatch(restoreSession(session));
       setSessionRestored(true);
+      if (session) {
+        // Auto check-out (7.5.0): send anything that waited for the network.
+        flushCheckoutWatch();
+      }
     })();
+
+    // The phone checked someone out by itself: reload what shows the check-in.
+    const unsubscribeAutoCheckout = onAutoCheckedOut(() => {
+      store.dispatch(
+        baseApi.util.invalidateTags(['PJP', 'Activity', 'DirectAttendance', 'Attendance']),
+      );
+      store.dispatch(promoterBaseApi.util.invalidateTags(['Promoter']));
+    });
 
     // Handle notification tap when app was opened from a killed state
     getInitialNotification(firebaseMessaging).then(remoteMessage => {
@@ -192,6 +221,7 @@ function App(): React.JSX.Element {
     });
 
     return () => {
+      unsubscribeAutoCheckout();
       unsubscribeOnOpened();
       unsubscribeOnMessage();
       unsubscribeNotifee();
@@ -228,6 +258,8 @@ function App(): React.JSX.Element {
               </SafeAreaView>
             </PaperProvider>
             <InAppCameraHost />
+            {/* Auto check-out's "Still at <place>?" (7.5.0) */}
+            {sessionRestored ? <StillThereModal /> : null}
             <AppToast />
           </SafeAreaProvider>
         </PersistGate>

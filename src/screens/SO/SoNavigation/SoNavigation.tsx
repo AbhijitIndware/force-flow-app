@@ -53,6 +53,8 @@ import PjpReopenApprovalScreen from '../HomeScreen/PjpReopenApprovalScreen';
 import HolidayWorkApprovalScreen from '../HomeScreen/HolidayWorkApprovalScreen';
 import StoresToApproveScreen from '../HomeScreen/StoresToApproveScreen';
 import StoreApprovalDetailScreen from '../HomeScreen/StoreApprovalDetailScreen';
+import DistributorsToApproveScreen from '../HomeScreen/DistributorsToApproveScreen';
+import DistributorApprovalDetailScreen from '../HomeScreen/DistributorApprovalDetailScreen';
 import HolidayWorkScreen from '../Leave/HolidayWorkScreen';
 import LeaveScreen from '../Leave/LeaveScreen';
 import DirectCheckInScreen from '../HomeScreen/DirectCheckInScreen';
@@ -344,6 +346,16 @@ const SoNavigation = () => {
       <Stack.Screen
         name="StoreApprovalDetailScreen"
         component={StoreApprovalDetailScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="DistributorsToApproveScreen"
+        component={DistributorsToApproveScreen}
+        options={{headerShown: false}}
+      />
+      <Stack.Screen
+        name="DistributorApprovalDetailScreen"
+        component={DistributorApprovalDetailScreen}
         options={{headerShown: false}}
       />
       <Stack.Screen

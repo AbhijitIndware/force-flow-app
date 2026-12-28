@@ -1,4 +1,5 @@
 /* eslint-disable react-native/no-inline-styles */
+import {useCheckoutReminder} from '../../../utils/checkoutReminder';
 import {
   ActivityIndicator,
   Dimensions,
@@ -184,6 +185,13 @@ const HomeScreen = ({navigation, route}: Props) => {
   const canCheckOut = isTL
     ? attendanceStatus?.actions?.can_check_out
     : attendance?.can_check_out;
+
+  // A shift check-out reminder was tapped: open Check-out if still checked in.
+  useCheckoutReminder(['promoter_shift'], !homeLoading && !statusLoading, () => {
+    if (canCheckOut) {
+      navigation.navigate('CheckOutScreen');
+    }
+  });
   const currentStoreName = isTL
     ? attendanceStatus?.actions?.open_store?.store_name
     : attendanceStatus?.shift_info?.store_name;

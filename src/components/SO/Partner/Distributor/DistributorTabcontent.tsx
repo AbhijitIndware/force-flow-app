@@ -21,6 +21,8 @@ import { Distributor } from '../../../../types/baseType';
 import { windowHeight } from '../../../../utils/utils';
 import moment from 'moment';
 import EmptyState from '../../../ui/EmptyState';
+import MyDistributorApprovals from './MyDistributorApprovals';
+import { DistributorApprovalBadge } from './DistributorApprovalBadge';
 
 const { width } = Dimensions.get('window');
 const PAGE_SIZE = 20;
@@ -159,6 +161,7 @@ const DistributorTabcontent = ({ navigation, setTotalCount }: any) => {
               <Tag size={10} color="#94A3B8" />
               <Text style={styles.idText}>{item.name}</Text>
             </View>
+            <DistributorApprovalBadge distributor={item} small />
           </View>
         </View>
 
@@ -244,7 +247,10 @@ const DistributorTabcontent = ({ navigation, setTotalCount }: any) => {
           ) : (
             <>
               {orders.length === 0 ? (
-                <EmptyState message="No distributors found" />
+                <>
+                  {appliedSearch ? null : <MyDistributorApprovals navigation={navigation} />}
+                  <EmptyState message="No distributors found" />
+                </>
               ) : (
                 <FlatList
                   data={orders}
@@ -256,6 +262,9 @@ const DistributorTabcontent = ({ navigation, setTotalCount }: any) => {
                     />
                   }
                   renderItem={renderItem}
+                  ListHeaderComponent={
+                    appliedSearch ? null : <MyDistributorApprovals navigation={navigation} />
+                  }
                   keyExtractor={(item, index) => item.name || index?.toString()}
                   showsVerticalScrollIndicator={false}
                   onEndReached={loadMore}

@@ -302,9 +302,21 @@ export type RAddCheckIn = {
     };
   };
 };
-export type ICheckOut = {
+/**
+ * What every check-out sends about the phone's location (app 7.5.0):
+ * current_location "lat,lon" with accuracy_m, gps_time and mock_location, or
+ * location_unavailable when the phone could not read one after two tries.
+ */
+export type CheckoutPhoneFields = {
+  current_location?: string;
+  accuracy_m?: number;
+  gps_time?: string;
+  mock_location?: boolean;
+  location_unavailable?: boolean;
+};
+
+export type ICheckOut = CheckoutPhoneFields & {
   store: string;
-  current_location: string;
   validate_geofence: boolean;
 };
 export type IMarkActivity = {
@@ -793,6 +805,18 @@ export interface PjpDailyStore {
   planned_activities?: PlannedActivity[];
   is_overnight_outstation_journey?: number;
   beat_plan?: string | null;
+  /** Far stores today; only before Start PJP (server, app 7.5.0). */
+  outstation_hint?: OutstationHint | null;
+}
+
+export interface OutstationHint {
+  far_km?: number;
+  message?: string;
+}
+
+export interface MarkOutstationRequest {
+  pjp: string;
+  current_location?: string;
 }
 
 export interface Store {
@@ -1094,6 +1118,10 @@ export interface Distributor {
   _comments: string | null;
   _assign: string | null;
   _liked_by: string | null;
+  // New-distributor approval by the RSM (7.5.0); missing means Approved.
+  approval_status?: DistributorApprovalStatus | null;
+  rejection_reason?: string | null;
+  changes_to_check?: string | null;
 }
 
 export interface Pagination {
@@ -1146,6 +1174,10 @@ export interface DistributorDetails {
   /** Update Distributor only when true: false for every Stockiest and Super
    *  Stockiest, and for a Sub Stockist outside the user's own list. */
   can_edit?: boolean;
+  // New-distributor approval by the RSM (7.5.0); missing means Approved.
+  approval_status?: DistributorApprovalStatus | null;
+  rejection_reason?: string | null;
+  changes_to_check?: string | null;
 }
 
 export interface RDistributorDetails {
@@ -1650,8 +1682,12 @@ export interface ICheckOutRequest {
   };
   latitude: number | null;
   longitude: number | null;
-  current_location: string;
+  current_location?: string;
   address: string;
+  accuracy_m?: number;
+  gps_time?: string;
+  mock_location?: boolean;
+  location_unavailable?: boolean;
 }
 export type RCheckOut = {
   message: CheckoutMessage;
@@ -2580,12 +2616,10 @@ export interface RActivityCheckIn {
   }
 }
 
-export interface IActivityCheckOut {
+export type IActivityCheckOut = CheckoutPhoneFields & {
   /** log_id returned from activityCheckIn */
   log_id: string;
-  /** Comma-separated "lat,lng" string */
-  current_location: string;
-}
+};
 
 export interface RActivityCheckOut {
   message: {
@@ -4201,5 +4235,86 @@ export interface RStoreApprovalAction {
   message: {
     status: string;
     message?: string;
+  };
+}
+
+// ── New distributors approved by the RSM (7.5.0, same as stores) ──────────
+export type DistributorApprovalStatus = StoreApprovalStatus;
+
+/** As get_distributors_to_approve / get_my_distributor_approvals send it. */
+export interface DistributorForApproval {
+  name: string;
+  distributor_name: string;
+  distributor_code?: string;
+  distributor_group?: string;
+  contact_person?: string;
+  mobile?: string;
+  email?: string;
+  gst_no?: string;
+  zone?: string;
+  state?: string;
+  city?: string;
+  pin_code?: string;
+  address?: string;
+  approval_status?: DistributorApprovalStatus;
+  rejection_reason?: string | null;
+  /** Edited: who changed what, e.g. "Ravi Kumar, 28-12-2026 11:20: Mobile: 900 -> 901". */
+  changes_to_check?: string | null;
+  sent_by?: string | null;
+  sent_by_name?: string | null;
+  employee_name?: string;
+  employee_designation?: string;
+  creation?: string;
+  modified?: string;
+}
+
+export interface RGetDistributorsToApprove {
+  message: {
+    status: string;
+    total: number;
+    distributors: DistributorForApproval[];
+  };
+}
+
+export interface RGetMyDistributorApprovals {
+  message: {
+    status: string;
+    distributors: DistributorForApproval[];
+  };
+}
+
+/** The fields an RSM may correct before approving (server whitelist). */
+export type DistributorCorrection = Partial<
+  Pick<
+    DistributorForApproval,
+    | 'distributor_name'
+    | 'contact_person'
+    | 'mobile'
+    | 'email'
+    | 'gst_no'
+    | 'zone'
+    | 'state'
+    | 'city'
+    | 'pin_code'
+    | 'address'
+  >
+>;
+
+export interface IApproveDistributor {
+  distributor: string;
+  /** Only the fields the RSM changed; left out when nothing changed. */
+  data?: DistributorCorrection;
+}
+
+export interface IRejectDistributor {
+  distributor: string;
+  reason: string;
+}
+
+export interface RDistributorApprovalAction {
+  message: {
+    status: string;
+    message?: string;
+    distributor?: string;
   };
 }

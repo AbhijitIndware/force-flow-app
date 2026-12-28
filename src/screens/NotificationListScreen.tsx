@@ -27,6 +27,11 @@ import {store} from '../store/store';
 import {baseApi} from '../features/base/base-api';
 import { BellOff } from 'lucide-react-native';
 import {openStoreApprovalNotification} from '../utils/storeApprovalNotification';
+import {openDistributorApprovalNotification} from '../utils/distributorApprovalNotification';
+import {
+  openCheckoutReminder,
+  openOutstationReminder,
+} from '../utils/checkoutReminder';
 import EmptyState from '../components/ui/EmptyState';
 
 function getRelativeTime(creation: string): string {
@@ -62,6 +67,12 @@ function getIconForType(type: string): string {
       return 'calendar';
     case 'store_approval':
       return 'shopping-bag';
+    case 'distributor_approval':
+      return 'truck';
+    case 'checkout_reminder':
+      return 'log-out';
+    case 'outstation_reminder':
+      return 'moon';
     default:
       return 'bell';
   }
@@ -105,6 +116,15 @@ function handleNotificationTap(item: ApiNotificationItem) {
       break;
     case 'store_approval':
       openStoreApprovalNotification(item.payload);
+      break;
+    case 'distributor_approval':
+      openDistributorApprovalNotification(item.payload);
+      break;
+    case 'checkout_reminder':
+      openCheckoutReminder(item.payload);
+      break;
+    case 'outstation_reminder':
+      openOutstationReminder(item.payload);
       break;
     default:
       navigate('NotificationListScreen');

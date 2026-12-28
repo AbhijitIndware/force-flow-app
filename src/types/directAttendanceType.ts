@@ -1,3 +1,4 @@
+import type {CheckoutPhoneFields} from './baseType';
 // Direct attendance (attendence.direct_attendance): a check-in / check-out of
 // its own, with location, selfie and remarks. The server decides who gets it
 // (`allowed`, RSM for now); the app does not check the designation.
@@ -46,11 +47,10 @@ export interface IDirectCheckIn {
   remarks: string;
 }
 
-export interface IDirectCheckOut {
-  current_location: string;
+export type IDirectCheckOut = CheckoutPhoneFields & {
   image?: DirectAttendanceImage;
   remarks?: string;
-}
+};
 
 export interface RDirectAttendanceAction {
   message: {
