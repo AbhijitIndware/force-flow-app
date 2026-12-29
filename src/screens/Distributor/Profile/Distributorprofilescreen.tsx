@@ -1,5 +1,6 @@
 /* eslint-disable react-native/no-inline-styles */
 import React from 'react';
+import {useSecureScreen} from '../../../hooks/useSecureScreen';
 import {
     SafeAreaView,
     ScrollView,
@@ -73,6 +74,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 const DistributorProfileScreen = ({ navigation }: any) => {
+  useSecureScreen();
     const distributor: DistributorInfo | null = useAppSelector(
         state => (state?.persistedReducer as any)?.authSlice?.distributor ?? null,
     );
@@ -83,12 +85,14 @@ const DistributorProfileScreen = ({ navigation }: any) => {
         ? distributor.distributor_name.split(' ').slice(0, 2).map(w => w[0]).join('')
         : 'D';
 
-    const handleLogout = () => {
-        Toast.show({ type: 'success', text1: 'Logged out successfully' });
-        dispatch(performLogout());
+    // Tells the server first (only this phone is signed out), then clears
+    // this phone's data.
+    const handleLogout = async () => {
+        await dispatch(performLogout({server: true}));
         dispatch(baseApi.util.resetApiState());
         dispatch(dropdownApi.util.resetApiState());
         persistor.purge();
+        Toast.show({ type: 'success', text1: 'Logged out successfully' });
     };
 
     return (

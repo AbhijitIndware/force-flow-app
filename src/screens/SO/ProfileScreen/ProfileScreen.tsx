@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {useSecureScreen} from '../../../hooks/useSecureScreen';
 import {flexCol} from '../../../utils/styles';
 import {Colors} from '../../../utils/colors';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -40,6 +41,7 @@ type Props = {
 };
 
 const ProfileScreen = ({navigation}: Props) => {
+  useSecureScreen();
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -57,16 +59,18 @@ const ProfileScreen = ({navigation}: Props) => {
 
   const dispatch = useAppDispatch();
 
-  const handleLogout = () => {
+  // Tells the server first (only this phone is signed out), then clears
+  // this phone's data.
+  const handleLogout = async () => {
+    await dispatch(performLogout({server: true}));
+    dispatch(baseApi.util.resetApiState()); // clear RTK Query cache
+    dispatch(dropdownApi.util.resetApiState()); // clear RTK Query cache
+    persistor.purge();
     Toast.show({
       type: 'success',
       text1: '🔒 Logout successful',
       position: 'top',
     });
-    dispatch(performLogout());
-    dispatch(baseApi.util.resetApiState()); // clear RTK Query cache
-    dispatch(dropdownApi.util.resetApiState()); // clear RTK Query cache
-    persistor.purge();
   };
 
   const profileImageSource = employee?.image_base64

@@ -72,22 +72,33 @@ export type AccuratePosition = {
   latitude: number;
   longitude: number;
   accuracy: number;
+  /** When the fix was taken (ms since 1970). */
+  timestamp?: number;
+  /** Android: the fix came from a mock-location (fake GPS) app. */
+  mocked?: boolean;
 };
+
+const toAccuratePosition = (
+  position: Parameters<Parameters<typeof Geolocation.getCurrentPosition>[0]>[0],
+): AccuratePosition => ({
+  latitude: position.coords.latitude,
+  longitude: position.coords.longitude,
+  accuracy: position.coords.accuracy,
+  timestamp: position.timestamp,
+  mocked: position.mocked,
+});
 
 // Errors that will not resolve by waiting longer (permission denied,
 // location settings off / not satisfied).
-const isFatalLocationError = (error: any) =>
+export const isFatalLocationError = (error: any) =>
   error?.code === 1 || error?.code === 5;
 
-const getSinglePosition = (
+export const getSinglePosition = (
   options: Parameters<typeof Geolocation.getCurrentPosition>[2],
 ): Promise<AccuratePosition> =>
   new Promise((resolve, reject) => {
     Geolocation.getCurrentPosition(
-      position => {
-        const {latitude, longitude, accuracy} = position.coords;
-        resolve({latitude, longitude, accuracy});
-      },
+      position => resolve(toAccuratePosition(position)),
       reject,
       options,
     );
@@ -96,7 +107,7 @@ const getSinglePosition = (
 // Watches GPS until a fix within `targetAccuracy` arrives or `maxWaitMs`
 // elapses, then resolves with the most accurate fix seen. A quick
 // cached/network fix seeds the result so a cold GPS doesn't cause a failure.
-const getAccuratePosition = (
+export const getAccuratePosition = (
   targetAccuracy = TARGET_LOCATION_ACCURACY,
   maxWaitMs = LOCATION_WAIT_MS,
 ): Promise<AccuratePosition> =>
@@ -137,10 +148,7 @@ const getAccuratePosition = (
       .catch(() => {});
 
     watchId = Geolocation.watchPosition(
-      position => {
-        const {latitude, longitude, accuracy} = position.coords;
-        consider({latitude, longitude, accuracy});
-      },
+      position => consider(toAccuratePosition(position)),
       error => {
         // Only abort on unrecoverable errors; otherwise keep waiting.
         if (isFatalLocationError(error)) finish(error);

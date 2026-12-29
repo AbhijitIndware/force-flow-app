@@ -1,8 +1,10 @@
 import * as Keychain from 'react-native-keychain';
 import {User} from '../types/authType';
 
+// The app's key and secret from login, and a few profile fields. No session
+// id and no cookies (security retest A12): every call is signed with
+// Authorization: Basic api_key:api_secret.
 export interface SecureSession {
-  sid: string;
   emp_id?: string;
   api_key?: string;
   api_secret?: string;
@@ -27,9 +29,16 @@ const keychainOptions = {
 function parse(raw: string): SecureSession | null {
   try {
     const data = JSON.parse(raw);
-    if (data && typeof data.sid === 'string' && data.sid.length > 0) {
+    // Signed in = a key and secret. An entry saved by an older version may
+    // also hold a sid; it is dropped here and not written back.
+    if (
+      data &&
+      typeof data.api_key === 'string' &&
+      data.api_key.length > 0 &&
+      typeof data.api_secret === 'string' &&
+      data.api_secret.length > 0
+    ) {
       return {
-        sid: data.sid,
         emp_id: typeof data.emp_id === 'string' ? data.emp_id : undefined,
         api_key: typeof data.api_key === 'string' ? data.api_key : undefined,
         api_secret:
@@ -37,7 +46,7 @@ function parse(raw: string): SecureSession | null {
         zone: typeof data.zone === 'string' ? data.zone : undefined,
         designation:
           typeof data.designation === 'string' ? data.designation : undefined,
-        user: data.user ? data.user : null,
+        user: data.user ? withoutSid(data.user) : null,
       };
     }
   } catch (error) {
@@ -46,12 +55,20 @@ function parse(raw: string): SecureSession | null {
   return null;
 }
 
+function withoutSid(user: any) {
+  if (!user || typeof user !== 'object') return user;
+  const copy = {...user};
+  delete copy.sid;
+  return copy;
+}
+
 export async function saveSecureSession(session: SecureSession): Promise<void> {
-  cachedSession = session;
+  const clean = {...session, user: withoutSid(session.user)};
+  cachedSession = clean;
   try {
     await Keychain.setGenericPassword(
       KEYCHAIN_USERNAME,
-      JSON.stringify(session),
+      JSON.stringify(clean),
       keychainOptions,
     );
   } catch (error) {

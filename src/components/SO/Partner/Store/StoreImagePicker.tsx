@@ -26,9 +26,11 @@ interface Props {
   value: StoreImageValue | null;
   onChange: (val: StoreImageValue | null) => void;
   error?: string | false;
+  /** False on Update Store: left empty, the current photo stays. */
+  required?: boolean;
 }
 
-const StoreImagePicker = ({value, onChange, error}: Props) => {
+const StoreImagePicker = ({value, onChange, error, required = true}: Props) => {
   const errorMessage = typeof error === 'string' ? error : undefined;
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [showOptions, setShowOptions] = useState(false);
@@ -116,7 +118,10 @@ const StoreImagePicker = ({value, onChange, error}: Props) => {
   return (
     <View style={styles.wrapper}>
       <Text style={styles.label}>
-        Store Image <Text style={styles.optional}>(Required)</Text>
+        Store Image{' '}
+        <Text style={styles.optional}>
+          {required ? '(Required)' : '(Optional: leave empty to keep the current photo)'}
+        </Text>
       </Text>
 
       {previewUri ? (

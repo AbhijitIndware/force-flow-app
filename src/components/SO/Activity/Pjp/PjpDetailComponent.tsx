@@ -7,7 +7,6 @@ import {
   RefreshControl,
   TouchableOpacity,
   Animated,
-  Switch,
 } from 'react-native';
 import React, {useCallback, useState, useEffect, useRef} from 'react';
 import {LocationPayload, PjpDailyStore} from '../../../../types/baseType';
@@ -27,6 +26,12 @@ import {
 import Toast from 'react-native-toast-message';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MinStoresWarningModal from './MinStoresWarningModal';
+import {stopCheckoutWatch} from '../../../../utils/checkoutWatch';
+import {
+  OutstationQuestion,
+  MarkOutstationButton,
+  askOutstationFirst,
+} from './OutstationQuestion';
 import {
   getUserFacingError,
   getSafeServerMessage,
@@ -73,7 +78,8 @@ const PjpDetailComponent = ({
   const [startPjp] = useStartPjpMutation();
   const [endPjp] = useEndPjpMutation();
   const [showMinStoreModal, setShowMinStoreModal] = useState(false);
-  const [isOvernight, setIsOvernight] = useState(false);
+  // Outstation answer at Start PJP: null until the person picks Yes or No.
+  const [isOvernight, setIsOvernight] = useState<boolean | null>(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const pjpStatus = detail?.running_status;
@@ -207,6 +213,10 @@ const PjpDetailComponent = ({
       };
       const res = await endPjp(payload).unwrap();
       if (res?.message?.success === true) {
+        // End PJP closes any open visit or activity on the server: stop the
+        // phone's watch too, or it would ask "Still at <store>?" later.
+        stopCheckoutWatch('store_visit');
+        stopCheckoutWatch('activity');
         Toast.show({
           type: 'success',
           text1: '✅ PJP Completed',
@@ -226,12 +236,24 @@ const PjpDetailComponent = ({
   };
 
   const handleActionPress = () => {
+    if (!isRunning && isOvernight === null) {
+      askOutstationFirst();
+      return;
+    }
     if (detail.stores.length < 15) {
       setShowMinStoreModal(true);
       return;
     }
     if (isRunning) handleEndPjp();
-    else handleStartPjp(isOvernight);
+    else startIfAnswered();
+  };
+
+  const startIfAnswered = () => {
+    if (isOvernight === null) {
+      askOutstationFirst();
+      return;
+    }
+    handleStartPjp(isOvernight);
   };
 
   const completedCount =
@@ -319,24 +341,22 @@ const PjpDetailComponent = ({
         </View>
       )}
 
-      {/* ── Outstation Toggle (when pending / ready to start) ── */}
+      {/* ── Running, started as "back home today": staying out after all ── */}
+      {isRunning && isToday && detail.is_overnight_outstation_journey !== 1 && (
+        <MarkOutstationButton
+          pjp={detail?.pjp_daily_store_id}
+          onDone={() => refetch?.()}
+        />
+      )}
+
+      {/* ── Outstation question (required, when ready to start) ── */}
       {!isCompleted && !isRunning && isToday && canStartPjp && (
-        <View style={styles.outstationToggleRow}>
-          <View style={styles.outstationToggleInfo}>
-            <Text style={styles.outstationToggleLabel}>
-              Outstation / Overnight Journey
-            </Text>
-            <Text style={styles.outstationToggleSub}>
-              Enable if this trip is Outstation / Overnight Journey
-            </Text>
-          </View>
-          <Switch
-            value={isOvernight}
-            onValueChange={setIsOvernight}
-            trackColor={{false: '#d1d5db', true: '#4f46e5'}}
-            thumbColor="#fff"
-          />
-        </View>
+        <OutstationQuestion
+          value={isOvernight}
+          onChange={setIsOvernight}
+          hint={detail?.outstation_hint}
+          disabled={loading}
+        />
       )}
 
       {dayOffHold ? (
@@ -529,7 +549,7 @@ const PjpDetailComponent = ({
         onContinue={() => {
           setShowMinStoreModal(false);
           if (isRunning) handleEndPjp();
-          else handleStartPjp(isOvernight);
+          else startIfAnswered();
         }}
       />
     </ScrollView>
@@ -670,36 +690,6 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 12,
     fontWeight: '600',
-  },
-
-  /* ── Outstation Toggle ── */
-  outstationToggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#fff',
-    padding: 12,
-    borderRadius: 12,
-    marginBottom: 10,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 1},
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  outstationToggleInfo: {
-    flex: 1,
-    paddingRight: 10,
-  },
-  outstationToggleLabel: {
-    color: GRAY_800,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  outstationToggleSub: {
-    color: GRAY_400,
-    fontSize: 11,
-    marginTop: 2,
   },
 
   /* ── Action Button ── */

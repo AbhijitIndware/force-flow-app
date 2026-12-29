@@ -27,6 +27,12 @@ import {
   ReportResponse,
   RLocationVerify,
   RPjpDailyById,
+  MarkOutstationRequest,
+  RGetMyDistributorApprovals,
+  RGetDistributorsToApprove,
+  IApproveDistributor,
+  IRejectDistributor,
+  RDistributorApprovalAction,
   RPjpDailyStores,
   RPjpInitialize,
   RPoDetails,
@@ -114,6 +120,11 @@ import {
   IRequestHolidayWork,
   IDecideHolidayWork,
   MyMonthResponse,
+  RGetStoresToApprove,
+  RGetMyStoreApprovals,
+  IApproveStore,
+  IRejectStore,
+  RStoreApprovalAction,
 } from '../../types/baseType';
 import {
   RGetLeaveBalances,
@@ -138,6 +149,11 @@ const PJP_REOPEN_API =
 // Sunday / holiday work needs the manager's approval before Start PJP.
 const HOLIDAY_WORK_API =
   '/method/salesforce_automation.mobile_app_apis.pjp_apis.holiday_work_api';
+
+// New stores wait for the RSM of their zone (salesforce_automation app).
+const STORE_APPROVAL_API = '/method/salesforce_automation.store_approval';
+const DISTRIBUTOR_APPROVAL_API =
+  '/method/salesforce_automation.distributor_approval';
 
 // Leave: Casual / Privilege / Without Pay, manager (app) then HR (website).
 const LEAVE_API =
@@ -183,6 +199,8 @@ export const baseApi = createApi({
     'LateCheckin',
     'PjpReopen',
     'HolidayWork',
+    'StoreApproval',
+    'DistributorApproval',
     'Leave',
     'DirectAttendance',
     'Attendance',
@@ -533,7 +551,7 @@ export const baseApi = createApi({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['Distributor'],
+      invalidatesTags: ['Distributor', 'DistributorApproval'],
     }),
     // The ID never changes on edit.
     updateDistributor: builder.mutation<any, IUpdateDistributorPayload>({
@@ -542,7 +560,7 @@ export const baseApi = createApi({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['Distributor'],
+      invalidatesTags: ['Distributor', 'DistributorApproval'],
     }),
     getDistributorDetails: builder.query<RDistributorDetails, string>({
       query: distributor_id => ({
@@ -562,21 +580,108 @@ export const baseApi = createApi({
         params: { store_name },
       }),
     }),
+    // Answers approval_status "Pending" when the store waits for the RSM.
     addStore: builder.mutation<any, IAddStorePayload>({
       query: body => ({
         url: '/method/salesforce_management.mobile_app_apis.dms_apis.store.create_store',
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['Store'],
+      invalidatesTags: ['Store', 'StoreApproval'],
     }),
+    // Saving a rejected store sends it back to the RSM (approval_status "Pending").
     updateStore: builder.mutation<ModifyStoreResponse, IUpdateStorePayload>({
       query: body => ({
         url: '/method/salesforce_management.mobile_app_apis.dms_apis.store.modify_store',
         method: 'PUT',
         body,
       }),
-      invalidatesTags: ['Store'],
+      invalidatesTags: ['Store', 'StoreApproval'],
+    }),
+
+    // ── New store approval ────────────────────────────────────────────────
+    // Creator: own Pending and Rejected stores, with rejection_reason.
+    getMyStoreApprovals: builder.query<RGetMyStoreApprovals, void>({
+      query: () => ({
+        url: `${STORE_APPROVAL_API}.get_my_store_approvals`,
+        method: 'GET',
+      }),
+      providesTags: ['StoreApproval'],
+    }),
+    // RSM: stores of their zone waiting for approval, oldest first. Empty for
+    // anyone who is not an RSM, which is how the app knows to show the screen.
+    getStoresToApprove: builder.query<
+      RGetStoresToApprove,
+      { page?: number; page_size?: number; search?: string }
+    >({
+      query: ({ page = 1, page_size = 20, search = '' }) => ({
+        url: `${STORE_APPROVAL_API}.get_stores_to_approve`,
+        method: 'GET',
+        params: { page, page_size, search },
+      }),
+      providesTags: ['StoreApproval'],
+    }),
+    approveStore: builder.mutation<RStoreApprovalAction, IApproveStore>({
+      query: body => ({
+        url: `${STORE_APPROVAL_API}.approve_store`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['StoreApproval', 'Store'],
+    }),
+    // A reason is required (at least 5 letters); the creator sees it.
+    rejectStore: builder.mutation<RStoreApprovalAction, IRejectStore>({
+      query: body => ({
+        url: `${STORE_APPROVAL_API}.reject_store`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['StoreApproval', 'Store'],
+    }),
+    // ── New distributor approval (7.5.0, as for stores) ────────────────────
+    // Field login: own Pending, Rejected and Edited distributors, newest first.
+    getMyDistributorApprovals: builder.query<RGetMyDistributorApprovals, void>({
+      query: () => ({
+        url: `${DISTRIBUTOR_APPROVAL_API}.get_my_distributor_approvals`,
+        method: 'GET',
+      }),
+      providesTags: ['DistributorApproval'],
+    }),
+    // RSM: distributors of their zones to check, oldest first. Empty for
+    // anyone else, which is how the app knows to show the screen.
+    getDistributorsToApprove: builder.query<
+      RGetDistributorsToApprove,
+      { page?: number; page_size?: number; search?: string }
+    >({
+      query: ({ page = 1, page_size = 20, search = '' }) => ({
+        url: `${DISTRIBUTOR_APPROVAL_API}.get_distributors_to_approve`,
+        method: 'GET',
+        params: { page, page_size, search },
+      }),
+      providesTags: ['DistributorApproval'],
+    }),
+    approveDistributor: builder.mutation<
+      RDistributorApprovalAction,
+      IApproveDistributor
+    >({
+      query: body => ({
+        url: `${DISTRIBUTOR_APPROVAL_API}.approve_distributor`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['DistributorApproval', 'Distributor'],
+    }),
+    // A reason is required (at least 5 letters); the sender sees it.
+    rejectDistributor: builder.mutation<
+      RDistributorApprovalAction,
+      IRejectDistributor
+    >({
+      query: body => ({
+        url: `${DISTRIBUTOR_APPROVAL_API}.reject_distributor`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['DistributorApproval', 'Distributor'],
     }),
     getStoreById: builder.query<GetStoreResponse, string>({
       query: id => ({
@@ -832,6 +937,19 @@ export const baseApi = createApi({
       query: body => ({
         url: `/method/salesforce_management.mobile_app_apis.location.location.stop_sharing`,
         method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['PJP'],
+    }),
+
+    // Staying out tonight on a PJP started as "back home today" (7.5.0).
+    markOutstation: builder.mutation<
+      {message: {status: string; message?: string}},
+      MarkOutstationRequest
+    >({
+      query: body => ({
+        url: '/method/salesforce_automation.mobile_app_apis.pjp_apis.pjp.mark_outstation',
+        method: 'PATCH',
         body,
       }),
       invalidatesTags: ['PJP'],
@@ -2113,6 +2231,11 @@ export const {
   useUpdateStoreMutation,
   useGetStoreByIdQuery,
   useCheckStoreNameQuery,
+  // New store approval
+  useGetMyStoreApprovalsQuery,
+  useGetStoresToApproveQuery,
+  useApproveStoreMutation,
+  useRejectStoreMutation,
   //Report
   useGetReportQuery,
   //ASM Dashboard
@@ -2158,6 +2281,11 @@ export const {
   useGetLocationTrackerQuery,
   useStartPjpMutation,
   useEndPjpMutation,
+  useMarkOutstationMutation,
+  useGetMyDistributorApprovalsQuery,
+  useGetDistributorsToApproveQuery,
+  useApproveDistributorMutation,
+  useRejectDistributorMutation,
   useGetStoresByLocationQuery,
 
   // TARGETVSACHIEVMENT

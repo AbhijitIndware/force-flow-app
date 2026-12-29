@@ -1,6 +1,7 @@
 // AddDistributorForm.tsx
 import React, { useEffect, useRef, useState, memo } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import moment from 'moment';
 import ReusableDropdown from '../../../ui-lib/resusable-dropdown';
 import ReusableInput from '../../../ui-lib/reuseable-input';
 import { Colors } from '../../../../utils/colors';
@@ -78,6 +79,17 @@ interface Props {
   distributorLocked?: boolean;
   /** How to show the locked distributor, e.g. "Sharma Agencies · 109848". */
   distributorLabel?: string;
+  /**
+   * RSM checking a new store before approving: the location stays the
+   * creator's (it is where the store was photographed) and no new photo is
+   * asked for.
+   */
+  approveMode?: boolean;
+  /**
+   * Distributor shown as selected when it isn't on the loaded page (the list
+   * loads in full, not searched by the current value).
+   */
+  distributorSelectedLabel?: string;
   navigation: any
 }
 
@@ -85,6 +97,8 @@ const AddStoreForm: React.FC<Props> = memo(({
   isEdit,
   distributorLocked,
   distributorLabel,
+  approveMode,
+  distributorSelectedLabel,
   values,
   errors,
   touched,
@@ -207,6 +221,7 @@ const AddStoreForm: React.FC<Props> = memo(({
         onChangeText={handleChange('map_location')}
         onBlur={() => handleBlur('map_location')}
         error={touched.map_location && errors.map_location}
+        disabled={approveMode}
         marginBottom={5}
       />
       <StoreNameField
@@ -255,6 +270,7 @@ const AddStoreForm: React.FC<Props> = memo(({
             label="Store Type"
             field="store_type"
             value={values.store_type}
+            selectedLabel={values.store_type || undefined}
             data={storeTypeList}
             error={touched.store_type && errors.store_type}
             onChange={(val: string) => {
@@ -273,6 +289,7 @@ const AddStoreForm: React.FC<Props> = memo(({
             label="Store Category"
             field="store_category"
             value={values.store_category}
+            selectedLabel={values.store_category || undefined}
             data={storeCategoryList}
             error={touched.store_category && errors.store_category}
             onChange={(val: string) => onSelect('store_category', val)}
@@ -341,14 +358,47 @@ const AddStoreForm: React.FC<Props> = memo(({
         error={touched.beat && errors.beat}
         onChange={(val: string) => onSelect('beat', val)}
       /> */}
-      {/* <ReusableDropdown
-        label="Weekly Off"
-        field="weekly_off"
-        value={values.weekly_off}
-        data={weekOffList}
-        error={touched.weekly_off && errors.weekly_off}
-        onChange={(val: string) => onSelect('weekly_off', val)}
-      /> */}
+      {/* Update Store / RSM check only: timings and weekly off (Create
+          Store doesn't ask for them). */}
+      {isEdit ? (
+        <>
+          <View style={styles.row}>
+            <View style={styles.flex1}>
+              <Text style={styles.label}>Start Time</Text>
+              <TouchableOpacity
+                style={styles.timeInput}
+                onPress={() => onTimeSelect('start_time')}>
+                <Text style={styles.timeText}>
+                  {values.start_time
+                    ? moment(values.start_time, 'HH:mm:ss').format('hh:mm A')
+                    : 'Select'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.flex1}>
+              <Text style={styles.label}>End Time</Text>
+              <TouchableOpacity
+                style={styles.timeInput}
+                onPress={() => onTimeSelect('end_time')}>
+                <Text style={styles.timeText}>
+                  {values.end_time
+                    ? moment(values.end_time, 'HH:mm:ss').format('hh:mm A')
+                    : 'Select'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          <ReusableDropdown
+            label="Weekly Off"
+            field="weekly_off"
+            value={values.weekly_off}
+            data={weekOffList}
+            error={touched.weekly_off && errors.weekly_off}
+            onChange={(val: string) => onSelect('weekly_off', val)}
+            marginBottom={5}
+          />
+        </>
+      ) : null}
       {/* Edit Store with can_change_distributor false: shown, not changeable.
           Distributors are added by the office only, so no "Add New". */}
       {isEdit && distributorLocked ? (
@@ -369,6 +419,7 @@ const AddStoreForm: React.FC<Props> = memo(({
           field="distributor"
           value={values.distributor}
           data={distributorList}
+          selectedLabel={distributorSelectedLabel}
           error={touched.distributor && errors.distributor}
           onChange={(val: string) => onSelect('distributor', val)}
           onLoadMore={onLoadMoreDistributor}
@@ -381,11 +432,15 @@ const AddStoreForm: React.FC<Props> = memo(({
         />
       )}
 
-      <StoreImagePicker
-        value={values.store_image}
-        onChange={(val) => setFieldValue('store_image', val)}
-        error={touched.store_image && errors.store_image}
-      />
+      {approveMode ? null : (
+        <StoreImagePicker
+          value={values.store_image}
+          onChange={(val) => setFieldValue('store_image', val)}
+          error={touched.store_image && errors.store_image}
+          // Update Store: a new photo only if it changed.
+          required={!isEdit}
+        />
+      )}
 
       {/* <View style={styles.inputWrapper}>
         <Text style={styles.label}>Start Time</Text>
@@ -415,20 +470,32 @@ const AddStoreForm: React.FC<Props> = memo(({
         <View style={styles.flex1}>
           <ReusableInput
             label="PAN No"
+            placeholder="ABCDE1234F"
             value={values.pan_no}
-            onChangeText={handleChange('pan_no')}
+            onChangeText={t =>
+              setFieldValue('pan_no', t.toUpperCase().replace(/[^0-9A-Z]/g, ''))
+            }
             onBlur={() => handleBlur('pan_no')}
             error={touched.pan_no && errors.pan_no}
+            autoCapitalize="characters"
+            maxLength={10}
+            privateField
             marginBottom={0}
           />
         </View>
         <View style={styles.flex1}>
           <ReusableInput
             label="GST No"
+            placeholder="27ABCDE1234F1Z5"
             value={values.gst_no}
-            onChangeText={handleChange('gst_no')}
+            onChangeText={t =>
+              setFieldValue('gst_no', t.toUpperCase().replace(/[^0-9A-Z]/g, ''))
+            }
             onBlur={() => handleBlur('gst_no')}
             error={touched.gst_no && errors.gst_no}
+            autoCapitalize="characters"
+            maxLength={15}
+            privateField
             marginBottom={0}
           />
         </View>

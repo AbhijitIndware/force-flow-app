@@ -1,5 +1,6 @@
 import {createApi, fetchBaseQuery} from '@reduxjs/toolkit/query/react';
 import {apiBaseUrl} from '../apiBaseUrl';
+import {DEVICE_ID_HEADER, getDeviceId} from '../../utils/deviceId';
 import {
   UserManualCategoriesResponse,
   UserManualParams,
@@ -12,6 +13,11 @@ import {
 const userManualBaseQuery = fetchBaseQuery({
   baseUrl: apiBaseUrl,
   credentials: 'omit',
+  prepareHeaders: headers => {
+    const deviceId = getDeviceId();
+    if (deviceId) headers.set(DEVICE_ID_HEADER, deviceId);
+    return headers;
+  },
 });
 
 export const userManualApi = createApi({

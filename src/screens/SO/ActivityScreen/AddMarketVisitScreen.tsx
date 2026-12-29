@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import {useSecureScreen} from '../../../hooks/useSecureScreen';
 import { useMemo, useRef, useState } from 'react';
 import { useFormik } from 'formik';
 import Toast from 'react-native-toast-message';
@@ -73,6 +74,7 @@ const AddMarketVisitScreen = ({
     'AddMarketVisitScreen'
   >;
 }) => {
+  useSecureScreen();
   const [loading, setLoading] = useState(false);
   const [isTimePickerVisible, setTimePickerVisible] = useState(false);
   const [activeField, setActiveField] = useState<

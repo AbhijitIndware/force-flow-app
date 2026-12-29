@@ -10,7 +10,13 @@ import {
   RLogin,
 } from '../../types/authType';
 import { Distributor } from '../../types/baseType.js';
-import { clearSecureSession, SecureSession } from '../../utils/secureStorage';
+import {
+  clearSecureSession,
+  getCachedSecureSession,
+  SecureSession,
+} from '../../utils/secureStorage';
+import { apiBaseUrl } from '../apiBaseUrl';
+import { DEVICE_ID_HEADER, getDeviceId } from '../../utils/deviceId';
 
 //Auth api calling
 export const authApi = createApi({
@@ -25,9 +31,11 @@ export const authApi = createApi({
         body,
       }),
     }),
-    checkSession: builder.query<RCheckSession, { sId: string }>({
-      query: ({ sId }) => ({
-        url: `/method/salesforce_management.mobile_app_apis.authentications.login.check_session?sid=${sId}`,
+    // No sid in the address (security retest A17): the Authorization header
+    // is enough; the server answers {valid: true, auth_type: "token"}.
+    checkSession: builder.query<RCheckSession, void>({
+      query: () => ({
+        url: '/method/salesforce_management.mobile_app_apis.authentications.login.check_session',
         method: 'GET',
       }),
     }),
@@ -151,7 +159,8 @@ export const authSlice = createSlice({
     },
     restoreSession: (state, action) => {
       const session = action.payload as SecureSession | null;
-      state.sId = session?.sid ?? null;
+      // Not kept any more (A12); signed in = api_credentials.
+      state.sId = null;
       state.api_credentials =
         session?.api_key && session?.api_secret
           ? { api_key: session.api_key, api_secret: session.api_secret }
@@ -172,8 +181,9 @@ export const authSlice = createSlice({
         state.error = false;
         state.employee = action?.payload.message?.employee;
         state.api_credentials = action?.payload.message?.api_credentials;
-        state.user = action?.payload.message?.user;
-        state.sId = action?.payload.message?.user?.sid;
+        // Without the sid: it isn't used, and the server will stop sending it.
+        state.user = withoutSid(action?.payload.message?.user);
+        state.sId = null;
         state.empId = action?.payload.message?.employee?.id;
         state.distributor = action?.payload.message?.distributor;
       })
@@ -222,15 +232,51 @@ export const {
 } = authSlice.actions;
 export default authSlice.reducer;
 
-// Async logout: clears Keychain (secure storage) before resetting in-memory
-// Redux state. Used by profile screens and on session expiry.
+// Logout. From the profile screens (server: true) the server is told first,
+// with the usual Authorization and X-Device-Id, so only this phone is signed
+// out (security retest A11); no network still logs out here. On a 401 the
+// key or device is already refused, so the server isn't called.
 export const performLogout = createAsyncThunk(
   'authSlice/performLogout',
-  async (_, thunkAPI) => {
+  async (arg: { server?: boolean } | undefined, thunkAPI) => {
+    if (arg?.server) {
+      await signOutOnServer(getCachedSecureSession());
+    }
     await clearSecureSession();
     thunkAPI.dispatch(logout());
   },
 );
+
+const LOGOUT_TIMEOUT_MS = 8000;
+
+async function signOutOnServer(session: SecureSession | null) {
+  if (!session?.api_key || !session?.api_secret) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LOGOUT_TIMEOUT_MS);
+  try {
+    await fetch(`${apiBaseUrl}/method/logout`, {
+      method: 'POST',
+      credentials: 'omit',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Basic ${btoa(`${session.api_key}:${session.api_secret}`)}`,
+        [DEVICE_ID_HEADER]: getDeviceId(),
+      },
+    });
+  } catch {
+    // Offline or timed out: log out on the phone anyway.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The login reply's user, without the session id (A12).
+function withoutSid<T extends { sid?: unknown } | null | undefined>(user: T): T {
+  if (!user) return user;
+  const copy = { ...(user as any) };
+  delete copy.sid;
+  return copy as T;
+}
 
 export const {
   useLoginMutation,

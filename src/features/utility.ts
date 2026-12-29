@@ -11,6 +11,7 @@ import {
   getCachedSecureSession,
 } from '../utils/secureStorage';
 import {getRetryAfterUntil} from '../utils/security';
+import {DEVICE_ID_HEADER, getDeviceId} from '../utils/deviceId';
 
 // We avoid importing from ./auth/auth to prevent circular dependencies.
 // Action types are derived from the 'authSlice' slice name.
@@ -32,6 +33,9 @@ function getBodyMessage(data: any): string | undefined {
   return undefined;
 }
 
+// Signed with the Authorization header only (security retest A12): no
+// cookies (credentials 'omit', and the native client has no cookie jar) and
+// no session id. X-Device-Id on every call (A11).
 export const baseQuery = fetchBaseQuery({
   baseUrl: apiBaseUrl,
   credentials: 'omit',
@@ -39,26 +43,29 @@ export const baseQuery = fetchBaseQuery({
     const auth = (getState() as RootState).persistedReducer.authSlice;
     const secure = getCachedSecureSession();
 
-    const sId = auth.sId || secure?.sid || '';
     const zone = auth.employee?.zone || secure?.zone || '';
 
     const api_key = auth?.api_credentials?.api_key || secure?.api_key || '';
     const api_secret =
       auth?.api_credentials?.api_secret || secure?.api_secret || '';
 
-    if (sId) {
-      headers.set('sId', `${sId}`);
-      if (zone) {
-        headers.set('zone', `${zone}`);
-      }
+    if (zone) {
+      headers.set('zone', `${zone}`);
     }
     if (api_key && api_secret) {
       headers.set('Authorization', `Basic ${btoa(`${api_key}:${api_secret}`)}`);
+    }
+    const deviceId = getDeviceId();
+    if (deviceId) {
+      headers.set(DEVICE_ID_HEADER, deviceId);
     }
     return headers;
   },
 });
 
+
+// True from the first 401 until the logout it triggers has run.
+let endingSession = false;
 
 // Runs a request, retrying once on 503, and applies the app-wide handling
 // for 401 / 426 / 429 and other errors.
@@ -75,14 +82,24 @@ const withGuards =
 
     if (result?.error) {
       const status = result.error.status;
-      if (status === 401) {
-        // Show the session-expired banner, then log out after a short delay
-        api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: true});
-        setTimeout(() => {
-          api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: false});
-          clearSecureSession();
-          api.dispatch({type: LOGOUT_TYPE});
-        }, 3000);
+      const signedIn = !!(
+        (api.getState() as RootState).persistedReducer.authSlice
+          ?.api_credentials?.api_key || getCachedSecureSession()?.api_key
+      );
+      if (status === 401 && signedIn) {
+        // App key expired (unused for too long), or this device signed out (on
+        // another phone, or by an admin): show the session-expired banner, then
+        // log out. Several calls fail at once; only the first one acts.
+        if (!endingSession) {
+          endingSession = true;
+          api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: true});
+          setTimeout(() => {
+            clearSecureSession();
+            api.dispatch({type: LOGOUT_TYPE});
+            api.dispatch({type: SET_SESSION_EXPIRED_TYPE, payload: false});
+            endingSession = false;
+          }, 3000);
+        }
       } else if (status === 426) {
         // Upgrade Required: this app version is no longer accepted.
         api.dispatch({
@@ -127,6 +144,10 @@ export const baseQueryForTada = fetchBaseQuery({
 
     if (api_key && api_secret) {
       headers.set('Authorization', `Basic ${btoa(`${api_key}:${api_secret}`)}`);
+    }
+    const deviceId = getDeviceId();
+    if (deviceId) {
+      headers.set(DEVICE_ID_HEADER, deviceId);
     }
     return headers;
   },

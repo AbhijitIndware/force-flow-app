@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -11,7 +12,10 @@ import Toast from 'react-native-toast-message';
 import { Colors } from '../../../utils/colors';
 import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
-import { getCurrentLocation } from '../../../utils/utils';
+import { readCheckoutLocation } from '../../../utils/checkoutLocation';
+import { stopCheckoutWatch } from '../../../utils/checkoutWatch';
+import { useCheckoutReminder } from '../../../utils/checkoutReminder';
+import { useStopWatchWhenClosed } from '../../../hooks/useStopWatchWhenClosed';
 import ResultModal, { ResultInfo } from '../../ui/ResultModal';
 import {
   useDirectCheckOutMutation,
@@ -32,15 +36,38 @@ import {
 export const DirectAttendanceCard: React.FC<{ navigation: any }> = ({
   navigation,
 }) => {
-  const { data } = useGetDirectAttendanceStatusQuery(undefined, {
+  const statusQuery = useGetDirectAttendanceStatusQuery(undefined, {
     refetchOnMountOrArgChange: true,
     refetchOnFocus: true,
   });
+  const { data } = statusQuery;
   const [checkOut] = useDirectCheckOutMutation();
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [result, setResult] = useState<ResultInfo | null>(null);
 
   const status = data?.message?.data;
+
+  // Day closed on the server (night close, another phone, the office): stop
+  // the phone's watch, once the status has really loaded.
+  useStopWatchWhenClosed(
+    'rsm_day',
+    statusQuery,
+    !!status?.can_check_out ||
+      (!!status?.log?.check_in_time && !status?.log?.check_out_time),
+  );
+
+  // A check-out reminder for the RSM day was tapped: offer the check-out if
+  // still checked in (before the early return: hooks run on every render).
+  const checkOutRef = useRef<() => void>(() => {});
+  useCheckoutReminder(['rsm_day'], !!data, () => {
+    if (status?.can_check_out && !status?.log?.check_out_time) {
+      Alert.alert('Check out for today?', 'You are still checked in for today.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Check out', onPress: () => checkOutRef.current() },
+      ]);
+    }
+  });
+
   if (!status?.allowed) {return null;}
 
   const log = status.log;
@@ -51,20 +78,14 @@ export const DirectAttendanceCard: React.FC<{ navigation: any }> = ({
     setResult(null);
     setIsCheckingOut(true);
     try {
-      let location: string;
-      try {
-        location = await getCurrentLocation();
-      } catch (err: any) {
-        Toast.show({
-          type: 'error',
-          text1: 'Unable to fetch location',
-          text2: err?.message,
-        });
+      // Location, accuracy, GPS time and fake-GPS flag; after two failed
+      // tries, location_unavailable (7.5.0). null: the user cancelled.
+      const location = await readCheckoutLocation();
+      if (!location) {
         return;
       }
-      const res = assertServerSuccess(
-        await checkOut({ current_location: location }).unwrap(),
-      );
+      const res = assertServerSuccess(await checkOut(location).unwrap());
+      stopCheckoutWatch('rsm_day');
       Toast.show({
         type: 'success',
         text1: getSafeServerMessage(res?.message?.message) ?? 'Checked out',
@@ -79,6 +100,8 @@ export const DirectAttendanceCard: React.FC<{ navigation: any }> = ({
       setIsCheckingOut(false);
     }
   };
+
+  checkOutRef.current = doCheckOut;
 
   let body: React.ReactNode = null;
   if (log?.check_out_time) {

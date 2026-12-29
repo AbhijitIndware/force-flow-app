@@ -22,6 +22,9 @@ interface DistributorInputProps {
   /** Grey box for a read-only value (opt-in; other disabled inputs keep
    *  their look). */
   readOnlyLook?: boolean;
+  /** PAN, GST, mobile, bank: no autocorrect, suggestions or autofill, so
+   *  the keyboard doesn't learn the value (security retest A14). */
+  privateField?: boolean;
 }
 
 const ReusableInput: React.FC<DistributorInputProps> = ({
@@ -40,6 +43,7 @@ const ReusableInput: React.FC<DistributorInputProps> = ({
   maxLength,
   autoCapitalize,
   readOnlyLook = false,
+  privateField = false,
 }) => (
   <View style={[styles.inputWrapper, {marginBottom}]}>
     <Text style={styles.label}>{label}</Text>
@@ -61,6 +65,14 @@ const ReusableInput: React.FC<DistributorInputProps> = ({
       textAlignVertical={multiline ? 'top' : 'center'}
       maxLength={maxLength}
       autoCapitalize={autoCapitalize}
+      {...(privateField
+        ? {
+            autoCorrect: false,
+            spellCheck: false,
+            autoComplete: 'off' as const,
+            importantForAutofill: 'no' as const,
+          }
+        : {})}
     />
     {error && <Text style={styles.error}>{error}</Text>}
   </View>

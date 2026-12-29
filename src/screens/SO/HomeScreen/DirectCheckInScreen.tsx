@@ -1,3 +1,4 @@
+import {checkInStarted, startCheckoutWatch} from '../../../utils/checkoutWatch';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -112,6 +113,9 @@ const DirectCheckInScreen = ({ navigation }: Props) => {
         type: 'success',
         text1: getSafeServerMessage(res?.message?.message) ?? 'Checked in',
       });
+      // One reading at the RSM day end if still checked in (rule from the reply).
+      // On this screen, before leaving it: "Keep ForceFlow running" (at most once a day).
+      await checkInStarted(await startCheckoutWatch(res, '', location));
       navigation.goBack();
     } catch (err: any) {
       const message =

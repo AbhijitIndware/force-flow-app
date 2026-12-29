@@ -87,6 +87,9 @@ export interface ModifyStoreResponse {
     status: string;
     message: string;
     store_name: string;
+    /** "Pending": a rejected store went back to the RSM. "Edited": an
+     *  approved store was changed and the RSM will check it. */
+    approval_status?: StoreApprovalStatus;
   };
 }
 
@@ -152,6 +155,10 @@ export interface StoreDataById {
   created_by_employee: string;
   created_by_employee_name: string;
   created_by_employee_designation: string;
+
+  /** New store approval by the RSM; missing means Approved. */
+  approval_status?: StoreApprovalStatus;
+  rejection_reason?: string | null;
 
   reports_to_name: string;
   reports_to_designation: string;
@@ -295,9 +302,21 @@ export type RAddCheckIn = {
     };
   };
 };
-export type ICheckOut = {
+/**
+ * What every check-out sends about the phone's location (app 7.5.0):
+ * current_location "lat,lon" with accuracy_m, gps_time and mock_location, or
+ * location_unavailable when the phone could not read one after two tries.
+ */
+export type CheckoutPhoneFields = {
+  current_location?: string;
+  accuracy_m?: number;
+  gps_time?: string;
+  mock_location?: boolean;
+  location_unavailable?: boolean;
+};
+
+export type ICheckOut = CheckoutPhoneFields & {
   store: string;
-  current_location: string;
   validate_geofence: boolean;
 };
 export type IMarkActivity = {
@@ -786,6 +805,18 @@ export interface PjpDailyStore {
   planned_activities?: PlannedActivity[];
   is_overnight_outstation_journey?: number;
   beat_plan?: string | null;
+  /** Far stores today; only before Start PJP (server, app 7.5.0). */
+  outstation_hint?: OutstationHint | null;
+}
+
+export interface OutstationHint {
+  far_km?: number;
+  message?: string;
+}
+
+export interface MarkOutstationRequest {
+  pjp: string;
+  current_location?: string;
 }
 
 export interface Store {
@@ -1025,6 +1056,9 @@ export interface Store {
   created_by_employee_designation: string;
   reports_to_name: string;
   reports_to_designation: string;
+  /** New store approval by the RSM; missing means Approved. */
+  approval_status?: StoreApprovalStatus;
+  rejection_reason?: string | null;
   amended_from: string | null;
   _user_tags: any;
   _comments: any;
@@ -1084,6 +1118,10 @@ export interface Distributor {
   _comments: string | null;
   _assign: string | null;
   _liked_by: string | null;
+  // New-distributor approval by the RSM (7.5.0); missing means Approved.
+  approval_status?: DistributorApprovalStatus | null;
+  rejection_reason?: string | null;
+  changes_to_check?: string | null;
 }
 
 export interface Pagination {
@@ -1136,6 +1174,10 @@ export interface DistributorDetails {
   /** Update Distributor only when true: false for every Stockiest and Super
    *  Stockiest, and for a Sub Stockist outside the user's own list. */
   can_edit?: boolean;
+  // New-distributor approval by the RSM (7.5.0); missing means Approved.
+  approval_status?: DistributorApprovalStatus | null;
+  rejection_reason?: string | null;
+  changes_to_check?: string | null;
 }
 
 export interface RDistributorDetails {
@@ -1640,8 +1682,12 @@ export interface ICheckOutRequest {
   };
   latitude: number | null;
   longitude: number | null;
-  current_location: string;
+  current_location?: string;
   address: string;
+  accuracy_m?: number;
+  gps_time?: string;
+  mock_location?: boolean;
+  location_unavailable?: boolean;
 }
 export type RCheckOut = {
   message: CheckoutMessage;
@@ -2570,12 +2616,10 @@ export interface RActivityCheckIn {
   }
 }
 
-export interface IActivityCheckOut {
+export type IActivityCheckOut = CheckoutPhoneFields & {
   /** log_id returned from activityCheckIn */
   log_id: string;
-  /** Comma-separated "lat,lng" string */
-  current_location: string;
-}
+};
 
 export interface RActivityCheckOut {
   message: {
@@ -4117,4 +4161,160 @@ export interface IDecideHolidayWork {
   request_id: string;
   status: 'Approved' | 'Rejected';
   manager_remarks?: string;
+}
+
+// ── New store approval by the RSM of the zone ───────────────────────────────
+// A store created in the app by an SO / ISR / ASM / Team Leader waits for the
+// RSM. Missing (server setting off, or older stores) means Approved. Edited:
+// an approved store changed by a field login, still usable, for the RSM to check.
+export type StoreApprovalStatus = 'Approved' | 'Pending' | 'Edited' | 'Rejected';
+
+/** A store as get_stores_to_approve / get_my_store_approvals send it. */
+export interface StoreForApproval {
+  name: string;
+  store_name: string;
+  store_owner_name?: string;
+  store_type?: string;
+  store_category?: string;
+  store_image?: string;
+  map_location?: string;
+  address?: string;
+  zone?: string;
+  state?: string;
+  city?: string;
+  pin_code?: string;
+  distributor?: string;
+  distributor_name?: string;
+  gst_no?: string;
+  pan_no?: string;
+  start_time?: string;
+  end_time?: string;
+  weekly_off?: string;
+  approval_status?: StoreApprovalStatus;
+  rejection_reason?: string | null;
+  created_by_employee_name?: string;
+  created_by_employee_designation?: string;
+  creation?: string;
+  /** Edited stores: who changed what, e.g. "C K Rajeevan, 23-12-2026 16:18: Owner: Ramesh -> Suresh". */
+  changes_to_check?: string | null;
+  /** Who sent it to the RSM: the creator, or whoever edited it. */
+  sent_by_name?: string | null;
+}
+
+export interface RGetStoresToApprove {
+  message: {
+    status: string;
+    total: number;
+    stores: StoreForApproval[];
+    message?: string;
+  };
+}
+
+export interface RGetMyStoreApprovals {
+  message: {
+    status: string;
+    stores?: StoreForApproval[];
+    // Tolerated: some list calls answer under `data`.
+    data?: StoreForApproval[] | {stores?: StoreForApproval[]};
+    message?: string;
+  };
+}
+
+export interface IApproveStore {
+  store: string;
+  /** JSON of only the fields the RSM changed; left out when nothing changed. */
+  data?: string;
+}
+
+export interface IRejectStore {
+  store: string;
+  reason: string;
+}
+
+export interface RStoreApprovalAction {
+  message: {
+    status: string;
+    message?: string;
+  };
+}
+
+// ── New distributors approved by the RSM (7.5.0, same as stores) ──────────
+export type DistributorApprovalStatus = StoreApprovalStatus;
+
+/** As get_distributors_to_approve / get_my_distributor_approvals send it. */
+export interface DistributorForApproval {
+  name: string;
+  distributor_name: string;
+  distributor_code?: string;
+  distributor_group?: string;
+  contact_person?: string;
+  mobile?: string;
+  email?: string;
+  gst_no?: string;
+  zone?: string;
+  state?: string;
+  city?: string;
+  pin_code?: string;
+  address?: string;
+  approval_status?: DistributorApprovalStatus;
+  rejection_reason?: string | null;
+  /** Edited: who changed what, e.g. "Ravi Kumar, 28-12-2026 11:20: Mobile: 900 -> 901". */
+  changes_to_check?: string | null;
+  sent_by?: string | null;
+  sent_by_name?: string | null;
+  employee_name?: string;
+  employee_designation?: string;
+  creation?: string;
+  modified?: string;
+}
+
+export interface RGetDistributorsToApprove {
+  message: {
+    status: string;
+    total: number;
+    distributors: DistributorForApproval[];
+  };
+}
+
+export interface RGetMyDistributorApprovals {
+  message: {
+    status: string;
+    distributors: DistributorForApproval[];
+  };
+}
+
+/** The fields an RSM may correct before approving (server whitelist). */
+export type DistributorCorrection = Partial<
+  Pick<
+    DistributorForApproval,
+    | 'distributor_name'
+    | 'contact_person'
+    | 'mobile'
+    | 'email'
+    | 'gst_no'
+    | 'zone'
+    | 'state'
+    | 'city'
+    | 'pin_code'
+    | 'address'
+  >
+>;
+
+export interface IApproveDistributor {
+  distributor: string;
+  /** Only the fields the RSM changed; left out when nothing changed. */
+  data?: DistributorCorrection;
+}
+
+export interface IRejectDistributor {
+  distributor: string;
+  reason: string;
+}
+
+export interface RDistributorApprovalAction {
+  message: {
+    status: string;
+    message?: string;
+    distributor?: string;
+  };
 }

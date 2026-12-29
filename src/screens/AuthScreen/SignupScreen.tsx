@@ -1,6 +1,7 @@
 /* eslint-disable react-native/no-inline-styles */
 import {
   Image,
+  Platform,
   RefreshControl,
   SafeAreaView,
   ScrollView,
@@ -10,6 +11,7 @@ import {
   Text,
   TouchableOpacity,
 } from 'react-native';
+import {useSecureScreen} from '../../hooks/useSecureScreen';
 import React, {useCallback, useState} from 'react';
 import {flexCol} from '../../utils/styles';
 import {Colors} from '../../utils/colors';
@@ -33,6 +35,7 @@ type Props = {
 };
 
 const SignupScreen = ({navigation, route}: Props) => {
+  useSecureScreen();
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -182,6 +185,13 @@ const SignupScreen = ({navigation, route}: Props) => {
             />
             <Input
               secureTextEntry={secureText}
+              // Shown with the eye icon: no keyboard learning (security A14).
+              keyboardType={
+                !secureText && Platform.OS === 'android'
+                  ? 'visible-password'
+                  : 'default'
+              }
+              spellCheck={false}
               contextMenuHidden={true}
               autoCorrect={false}
               autoComplete="off"

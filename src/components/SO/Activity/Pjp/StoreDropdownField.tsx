@@ -4,6 +4,7 @@ import { useGetStoreListQuery } from '../../../../features/base/base-api';
 import ReusableDropdown from '../../../ui-lib/resusable-dropdown';
 import { formatStoreDistance, getStoreLabel } from '../../../../utils/utils';
 import { imageBaseUrl } from '../../../../features/apiBaseUrl';
+import { notUsableReason } from '../../../../utils/storeApproval';
 
 interface StoreItem {
   store_name: string;
@@ -15,11 +16,15 @@ interface StoreItem {
   store_image?: string;
   // Only when the request had current_location; null = no map location.
   distance_m?: number | null;
+  // Pending / Rejected: not yet approved by the RSM, so not for a PJP.
+  approval_status?: string | null;
 }
 
 interface DropdownOption {
   label: string;
   value: string;
+  disabled?: boolean;
+  disabledBadge?: string;
   imageUrl?: string;
   subLabel?: string;
   subLabelMuted?: boolean;
@@ -61,14 +66,22 @@ const PAGE_SIZE = '20';
 const transformStores = (arr: StoreItem[] = []): DropdownOption[] =>
   arr.map(item => {
     const distance = formatStoreDistance(item.distance_m);
+    // Waiting for / rejected by the RSM: shown, but can't be picked.
+    const blocked = notUsableReason(item);
     return {
       label: getStoreLabel(item),
       value: item.name,
       imageUrl: item.store_image
         ? `${imageBaseUrl}${item.store_image}`
         : undefined,
-      subLabel: distance?.text,
-      subLabelMuted: distance?.muted,
+      disabled: !!blocked,
+      disabledBadge: blocked
+        ? item.approval_status === 'Rejected'
+          ? 'Rejected'
+          : 'Pending'
+        : undefined,
+      subLabel: blocked ?? distance?.text,
+      subLabelMuted: blocked ? false : distance?.muted,
     };
   });
 

@@ -6,7 +6,8 @@ module.exports = function (api) {
   return {
     presets: ['module:@react-native/babel-preset'],
     plugins: [
-      isProduction && ['transform-remove-console', {exclude: ['error']}],
+      // Release: no console output at all, errors included (security retest A3).
+      isProduction && 'transform-remove-console',
       'react-native-reanimated/plugin',
     ].filter(Boolean),
   };

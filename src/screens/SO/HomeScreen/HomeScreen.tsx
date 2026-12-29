@@ -1,5 +1,15 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AppState, RefreshControl, SafeAreaView, ScrollView} from 'react-native';
+import {readCheckoutLocation} from '../../../utils/checkoutLocation';
+import {stopCheckoutWatch} from '../../../utils/checkoutWatch';
+import {useStopWatchWhenClosed} from '../../../hooks/useStopWatchWhenClosed';
+import {useCheckoutReminder} from '../../../utils/checkoutReminder';
+import {
+  Alert,
+  AppState,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+} from 'react-native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useIsFocused} from '@react-navigation/native';
 import moment from 'moment';
@@ -32,6 +42,7 @@ import {
   useActivityCheckOutMutation,
   usePjpInitializeMutation,
   useGetPjpNextActionQuery,
+  useGetDailyPjpByIdQuery,
   useGetDirectAttendanceStatusQuery,
   baseApi,
 } from '../../../features/base/base-api';
@@ -52,6 +63,8 @@ import {ClaimsSection} from '../../../components/SO/HomeScreen/ClaimsSection';
 import LateCheckinApprovalLink from '../../../components/SO/HomeScreen/LateCheckinApprovalLink';
 import PjpReopenApprovalLink from '../../../components/SO/HomeScreen/PjpReopenApprovalLink';
 import HolidayWorkApprovalLink from '../../../components/SO/HomeScreen/HolidayWorkApprovalLink';
+import StoreApprovalLink from '../../../components/SO/HomeScreen/StoreApprovalLink';
+import DistributorApprovalLink from '../../../components/SO/HomeScreen/DistributorApprovalLink';
 import {CheckoutConfirmModal} from '../../../components/SO/HomeScreen/CheckoutConfirmModal';
 import {useGetProfileDataQuery} from '../../../features/auth/auth';
 import {
@@ -207,11 +220,14 @@ const HomeScreen = ({navigation}: Props) => {
   );
 
   // ── Queries ──────────────────────────────────────────────────────────────────
+  const pjpWorkflowQuery = useGetPjpNextActionQuery(undefined, {
+    refetchOnFocus: true,
+  });
   const {
     data: pjpWorkflowData,
     isFetching: isPjpWorkflowLoading,
     refetch: refetchPjpWorkflow,
-  } = useGetPjpNextActionQuery(undefined, {refetchOnFocus: true});
+  } = pjpWorkflowQuery;
   console.log('🚀 ~ HomeScreen ~ pjpWorkflowData:', pjpWorkflowData);
 
   // Same cache entry as the Attendance card in the header; here only so
@@ -230,10 +246,11 @@ const HomeScreen = ({navigation}: Props) => {
     refetch: refetchLocationTracker,
   } = useGetLocationTrackerQuery(undefined, {refetchOnMountOrArgChange: true});
 
+  const activityStatusQuery = useGetActivityCheckInStatusQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
   const {data: activityStatusData, refetch: refetchActivityStatus} =
-    useGetActivityCheckInStatusQuery(undefined, {
-      refetchOnMountOrArgChange: true,
-    });
+    activityStatusQuery;
 
   // My team or My month: the same team check as the Sales screen.
   const {hasTeam, known: attendanceKnown} = useHasTeam();
@@ -295,6 +312,16 @@ const HomeScreen = ({navigation}: Props) => {
   const pjpDocumentName =
     pjpWorkflowData?.message.data?.pjp_document_name ?? null;
   const activeStoreId = pjpWorkflowData?.message.data?.active_store_id;
+  // The far-stores hint for the outstation question at Start PJP is only in
+  // the PJP's own reply (get_pjp_store_by_id), so read it while ready.
+  const {data: pjpBeforeStart} = useGetDailyPjpByIdQuery(
+    pjpDocumentName ?? '',
+    {skip: pjpState !== 'READY_TO_START' || !pjpDocumentName},
+  );
+  const outstationHint =
+    pjpState === 'READY_TO_START'
+      ? pjpBeforeStart?.message?.data?.outstation_hint
+      : null;
   const lateCheckInInfo = pjpWorkflowData?.message?.data?.late_checkin_info;
   const liveWorkingHours = pjpWorkflowData?.message?.data?.live_working_hours;
 
@@ -338,6 +365,15 @@ const HomeScreen = ({navigation}: Props) => {
 
   const isActivityCheckedIn =
     activityStatusData?.message?.is_checked_in === true;
+
+  // Closed on the server (2-hour auto check-out, night close, another phone,
+  // the office): stop the phone's watch, once the status has really loaded.
+  useStopWatchWhenClosed(
+    'store_visit',
+    pjpWorkflowQuery,
+    pjpWorkflowData?.message?.data?.current_state === 'STORE_CHECKED_IN',
+  );
+  useStopWatchWhenClosed('activity', activityStatusQuery, isActivityCheckedIn);
   const isDisabled =
     isLocationTrackerFetching || !locationTrackerData?.message?.data?.enabled;
 
@@ -416,11 +452,13 @@ const HomeScreen = ({navigation}: Props) => {
   // ── Check-out flow ───────────────────────────────────────────────────────────
   const handleCheckOut = async () => {
     try {
-      const location = await getLocation();
+      // Location, accuracy, GPS time and fake-GPS flag; after two failed
+      // tries, location_unavailable (7.5.0). null: the user cancelled.
+      const location = await readCheckoutLocation();
       if (!location) return;
       setCheckoutPayload({
         store: selectedStore as string,
-        current_location: location,
+        ...location,
         validate_geofence: false,
       });
       setCheckoutModalVisible(true);
@@ -450,6 +488,7 @@ const HomeScreen = ({navigation}: Props) => {
         dispatch(resetLocation());
         setSelectedStoreValue(null);
         setCheckoutPayload(null);
+        stopCheckoutWatch('store_visit');
       } else {
         showCheckoutRefusal(res, 'Check-out failed');
       }
@@ -561,6 +600,10 @@ const HomeScreen = ({navigation}: Props) => {
       const res = await endPjp(payload).unwrap();
       const msg = getSafeServerMessage(res?.message?.message);
       if (isServerSuccess(res)) {
+        // End PJP closes any open visit or activity on the server: stop the
+        // phone's watch too, or it would ask "Still at <store>?" later.
+        stopCheckoutWatch('store_visit');
+        stopCheckoutWatch('activity');
         Toast.show({type: 'success', text1: '✅ PJP Ended', text2: msg ?? ''});
       } else {
         Toast.show({
@@ -587,15 +630,24 @@ const HomeScreen = ({navigation}: Props) => {
     const logId = activityStatusData?.message?.log_id;
     if (!logId) return;
     try {
-      const location = await getLocation();
+      const location = await readCheckoutLocation();
       if (!location) return;
       const res = await activityCheckOut({
         log_id: logId,
-        current_location: location,
+        ...location,
       }).unwrap();
       if (res.message.success) {
         Toast.show({type: 'success', text1: '✅ Activity Checked Out'});
+        stopCheckoutWatch('activity');
         refetchActivityStatus();
+      } else {
+        // e.g. location_required: the server's own words.
+        Toast.show({
+          type: 'error',
+          text1:
+            getSafeServerMessage((res.message as any)?.message) ??
+            'Failed to check out',
+        });
       }
     } catch (err: any) {
       Toast.show({
@@ -604,6 +656,29 @@ const HomeScreen = ({navigation}: Props) => {
       });
     }
   };
+
+  // A check-out reminder was tapped: open the check-out if still checked in
+  // (the server may have closed it since); otherwise Home is the answer.
+  useCheckoutReminder(
+    ['store_visit', 'activity'],
+    !!pjpWorkflowData && !isPjpWorkflowLoading && !!activityStatusData,
+    ({kind}) => {
+      if (kind === 'store_visit' && pjpState === 'STORE_CHECKED_IN') {
+        handleCheckOut();
+      } else if (kind === 'activity' && isActivityCheckedIn) {
+        Alert.alert(
+          'Check out of the activity?',
+          activityStatusData?.message?.activity_type
+            ? `You are still checked in for ${activityStatusData.message.activity_type}.`
+            : 'You are still checked in for an activity.',
+          [
+            {text: 'Not now', style: 'cancel'},
+            {text: 'Check out', onPress: () => handleActivityCheckOut()},
+          ],
+        );
+      }
+    },
+  );
 
   // ── Effects ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -666,6 +741,8 @@ const HomeScreen = ({navigation}: Props) => {
             isFetchingNextAction={isPjpWorkflowLoading}
             liveWorkingHours={liveWorkingHours}
             isOvernightOutstationJourney={isOvernightOutstationJourney}
+            outstationHint={outstationHint}
+            pjpDocumentName={pjpDocumentName}
             canEndOpenTrip={canEndOpenTrip}
             isEndingPjp={isEndingPjp}
             onEndOpenTrip={() => setShowEndTripConfirm(true)}
@@ -693,6 +770,9 @@ const HomeScreen = ({navigation}: Props) => {
           {!isSoOrIsr && <LateCheckinApprovalLink navigation={navigation} />}
           {!isSoOrIsr && <PjpReopenApprovalLink navigation={navigation} />}
           {!isSoOrIsr && <HolidayWorkApprovalLink navigation={navigation} />}
+          {/* RSM only: hidden when no new store is waiting. */}
+          {!isSoOrIsr && <StoreApprovalLink navigation={navigation} />}
+          {!isSoOrIsr && <DistributorApprovalLink navigation={navigation} />}
 
           <StatsOverview prodData={prodData} />
 

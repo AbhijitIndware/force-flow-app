@@ -23,6 +23,9 @@ export interface NotificationItem {
     claim_id?: string;
     request_id?: string;
     leave_id?: string;
+    // store_approval: the store, and "check" (RSM) or "view" (field login).
+    store?: string;
+    action?: 'check' | 'view' | string;
   };
   is_read: number;
   creation: string;

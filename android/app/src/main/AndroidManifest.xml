@@ -14,6 +14,16 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets MainActivity hide other apps' overlays (tapjacking). -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- Auto check-out (7.5.0): a location foreground service, only while a
+         check-in is open, with the normal "while using the app" location. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- The one-time "let the app run in the background" prompt, so battery
+         savers don't stop the check-in service. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- The loud-bell and "Still there?" notices vibrate; tested on a phone,
+         they don't without this. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Added by libraries, not used by the app (security review:
          excessive permissions). -->
@@ -24,10 +34,8 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
-    <uses-permission android:name="android.permission.VIBRATE" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove" />
     <uses-permission android:name="android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS" tools:node="remove" />
 
@@ -63,6 +71,16 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent-filter>
       </activity>
+
+      <!-- Auto check-out (7.5.0): runs only while a check-in is open. Not
+           exported: nothing outside the app can start it or its alarm. -->
+      <service
+        android:name=".checkout.CheckoutWatchService"
+        android:exported="false"
+        android:foregroundServiceType="location" />
+      <receiver
+        android:name=".checkout.CheckoutAlarmReceiver"
+        android:exported="false" />
 
       <!-- Library components that declare exported="true" but need no
            other app to start them (security review: android:exported).

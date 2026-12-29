@@ -1,4 +1,5 @@
 import {imageBaseUrl} from '../features/apiBaseUrl';
+import {DEVICE_ID_HEADER, getDeviceId} from './deviceId';
 
 export const FORBIDDEN_NAME_CHARACTERS = /[<>\-{}\[\]\x00-\x1F\x7F]/;
 
@@ -41,8 +42,9 @@ export function isPrivateMediaUrl(uri?: string | null): boolean {
   return !!uri && normalizeMediaUrl(uri).includes('/private/files/');
 }
 
+// For private files (receipts, photos) loaded outside RTK Query: the same
+// Authorization and X-Device-Id as every API call. No session id (A12).
 export function buildAuthHeaders(authState?: {
-  sId?: string | null;
   employee?: {zone?: string | null} | null;
   api_credentials?: {api_key?: string | null; api_secret?: string | null} | null;
   api_key?: string | null;
@@ -51,7 +53,6 @@ export function buildAuthHeaders(authState?: {
 } | null): Record<string, string> {
   if (!authState) return {};
 
-  const sId = authState.sId ?? '';
   const zone = authState.employee?.zone ?? authState.zone ?? '';
   const apiKey = authState.api_credentials?.api_key ?? authState.api_key ?? '';
   const apiSecret =
@@ -59,14 +60,15 @@ export function buildAuthHeaders(authState?: {
 
   const headers: Record<string, string> = {};
 
-  if (sId) {
-    headers.sId = sId;
-  }
   if (zone) {
     headers.zone = zone;
   }
   if (apiKey && apiSecret) {
     headers.Authorization = `Basic ${btoa(`${apiKey}:${apiSecret}`)}`;
+  }
+  const deviceId = getDeviceId();
+  if (deviceId) {
+    headers[DEVICE_ID_HEADER] = deviceId;
   }
 
   return headers;

@@ -1,4 +1,6 @@
 /* eslint-disable react-native/no-inline-styles */
+import {locationOf, readCheckoutLocation} from '../../../utils/checkoutLocation';
+import {stopCheckoutWatch} from '../../../utils/checkoutWatch';
 import {
   Dimensions,
   SafeAreaView,
@@ -64,12 +66,18 @@ const CheckOutScreen = ({navigation}: Props) => {
     validationSchema: PromoterCheckOutSchema,
     onSubmit: async (formValues, actions) => {
       try {
+        // A fresh reading at the moment of check-out, with accuracy, GPS time
+        // and the fake-GPS flag; after two failed tries, location_unavailable
+        // (7.5.0). null: the user cancelled, nothing is sent.
+        const location = await readCheckoutLocation();
+        if (!location) {return;}
+        const point = locationOf(location)?.split(',').map(Number);
         const payload: ICheckOutRequest = {
           image: formValues.image,
-          latitude: formValues.latitude,
-          longitude: formValues.longitude,
-          current_location: `${formValues.latitude},${formValues.longitude}`,
+          latitude: point ? point[0] : formValues.latitude,
+          longitude: point ? point[1] : formValues.longitude,
           address: formValues.address,
+          ...location,
         };
         const res = await promoterCheckOut(payload).unwrap();
 
@@ -79,6 +87,7 @@ const CheckOutScreen = ({navigation}: Props) => {
             text1: getSafeServerMessage(res.message.message) ?? 'Success',
             position: 'top',
           });
+          stopCheckoutWatch('promoter_shift');
           actions.resetForm();
           navigation.navigate('Home');
         } else {

@@ -2,6 +2,7 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import Toast, {ToastConfigParams} from 'react-native-toast-message';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import {Fonts} from '../../constants';
 
@@ -53,6 +54,19 @@ export const toastConfig = {
   error: (props: ToastConfigParams<any>) => <ToastCard {...props} />,
   warning: (props: ToastConfigParams<any>) => <ToastCard {...props} />,
   info: (props: ToastConfigParams<any>) => <ToastCard {...props} />,
+};
+
+// Gap between the status bar (or notch / punch-hole) and a top toast, in dp.
+const TOP_GAP = 16;
+
+/**
+ * The app's one <Toast>: every top message starts below the status bar, using
+ * the safe-area top inset (not a fixed value), plus TOP_GAP. Must be inside
+ * SafeAreaProvider.
+ */
+export const AppToast = () => {
+  const insets = useSafeAreaInsets();
+  return <Toast config={toastConfig} topOffset={insets.top + TOP_GAP} />;
 };
 
 // Long messages need longer to read: about 4 s, plus 1 s per 60 letters,

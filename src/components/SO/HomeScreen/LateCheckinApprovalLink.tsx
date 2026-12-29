@@ -5,6 +5,7 @@ import {Clock} from 'lucide-react-native';
 import {Colors} from '../../../utils/colors';
 import {Fonts} from '../../../constants';
 import {useGetPendingLateApprovalsQuery} from '../../../features/base/base-api';
+import {useRefetchOnScreenFocus} from '../../../hooks/useRefetchOnScreenFocus';
 
 interface ApprovalLinkCardProps {
   title: string;
@@ -70,12 +71,20 @@ interface Props {
 const LateCheckinApprovalLink: React.FC<Props> = ({navigation}) => {
   // Same query as the approval list, so the count shares its cache and
   // refreshes after an approve/reject.
-  const {data} = useGetPendingLateApprovalsQuery();
+  const {data, refetch} = useGetPendingLateApprovalsQuery(undefined, {
+    refetchOnFocus: true,
+  });
+  useRefetchOnScreenFocus(refetch);
+  const pendingCount = data?.message?.data?.length ?? 0;
+  // Only while something waits (as Stores / Distributors to approve).
+  if (pendingCount <= 0) {
+    return null;
+  }
   return (
     <ApprovalLinkCard
       title="Late Check-In Approval"
       idleSubtitle="Review your team's late check-ins"
-      pendingCount={data?.message?.data?.length ?? 0}
+      pendingCount={pendingCount}
       icon={<Clock strokeWidth={2} color={Colors.white} size={20} />}
       onPress={() => navigation.navigate('LateCheckinApprovalScreen')}
     />

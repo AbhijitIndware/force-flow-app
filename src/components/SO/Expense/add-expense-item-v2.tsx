@@ -225,6 +225,7 @@ const AddExpenseItemV2: React.FC<Props> = ({
               onBlur={() => handleBlur('mobile_number')}
               error={touched.mobile_number && errors.mobile_number}
               keyboardType="phone-pad"
+              privateField
             />
             <ReusableDatePicker
               label="Bill Month"

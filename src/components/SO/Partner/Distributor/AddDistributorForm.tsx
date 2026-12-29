@@ -117,14 +117,11 @@ const AddDistributorForm: React.FC<Props> = ({
       <ReusableInput
         label="Contact Person (optional)"
         value={values.contact_person}
-        // Digits only, at most 10.
-        onChangeText={t =>
-          setFieldValue('contact_person', t.replace(/\D/g, '').slice(0, 10))
-        }
+        // A person's name (the phone number has its own Mobile field).
+        onChangeText={t => setFieldValue('contact_person', t)}
         onBlur={() => handleBlur('contact_person')}
         error={err('contact_person')}
-        keyboardType="number-pad"
-        maxLength={10}
+        autoCapitalize="words"
       />
 
       {/* Mobile and Email (2 columns) */}
@@ -138,6 +135,7 @@ const AddDistributorForm: React.FC<Props> = ({
             error={err('mobile')}
             keyboardType="number-pad"
             maxLength={10}
+            privateField
           />
         </View>
         <View style={{flex: 1}}>
@@ -164,6 +162,7 @@ const AddDistributorForm: React.FC<Props> = ({
         error={err('gst_no')}
         autoCapitalize="characters"
         maxLength={15}
+        privateField
       />
 
       <ReusableDropdown

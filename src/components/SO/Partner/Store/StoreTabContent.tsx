@@ -22,6 +22,8 @@ import { MapPin, Building2, CalendarDays, Search, X, ChevronRight } from 'lucide
 import { windowHeight } from '../../../../utils/utils';
 import { usePagedList } from '../../../../hooks/usePagedList';
 import EmptyState from '../../../ui/EmptyState';
+import { StoreApprovalBadge, StoreApprovalNotice } from './StoreApprovalBadge';
+import MyStoreApprovals from './MyStoreApprovals';
 
 const { width } = Dimensions.get('window');
 
@@ -169,6 +171,7 @@ const StoreTabContent = ({ navigation, setTotalCount }: any) => {
               {item.store_name}
             </Text>
             <Text style={styles.idText}>{item.name}</Text>
+            <StoreApprovalBadge store={item} small />
           </View>
 
           <View style={[styles.statusBadge, { backgroundColor: statusBg }]}>
@@ -200,6 +203,17 @@ const StoreTabContent = ({ navigation, setTotalCount }: any) => {
           </View>
           <ChevronRight size={14} color="#D1D5DB" style={{ marginLeft: 2 }} />
         </View>
+
+        {/* Rejected by the RSM: the reason, and Edit to correct and resend. */}
+        {item.approval_status === 'Rejected' ? (
+          <StoreApprovalNotice
+            compact
+            store={item}
+            onEdit={() =>
+              navigation.navigate('AddStoreScreen', { storeId: item?.name })
+            }
+          />
+        ) : null}
       </TouchableOpacity>
     );
   };
@@ -267,6 +281,9 @@ const StoreTabContent = ({ navigation, setTotalCount }: any) => {
               onEndReachedThreshold={0.2}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingVertical: 5 }}
+              ListHeaderComponent={
+                appliedSearch ? null : <MyStoreApprovals navigation={navigation} />
+              }
               refreshControl={
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
               }

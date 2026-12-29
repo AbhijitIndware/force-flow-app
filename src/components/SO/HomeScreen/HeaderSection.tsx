@@ -14,8 +14,13 @@ import { Colors } from '../../../utils/colors';
 import { Fonts } from '../../../constants';
 import { Size } from '../../../utils/fontSize';
 import { flexCol, flexRow, itemsCenter } from '../../../utils/styles';
-import { LateCheckInInfo, PjpAllowedAction, PjpWorkflowState, LiveWorkingHours } from '../../../types/baseType';
-import { Modal, Switch } from 'react-native';
+import { LateCheckInInfo, PjpAllowedAction, PjpWorkflowState, LiveWorkingHours, OutstationHint } from '../../../types/baseType';
+import { Modal } from 'react-native';
+import {
+  OutstationQuestion,
+  MarkOutstationButton,
+  askOutstationFirst,
+} from '../Activity/Pjp/OutstationQuestion';
 import { PjpReopenBlock } from './PjpReopenBlock';
 import {
   HolidayWorkBlock,
@@ -50,6 +55,10 @@ interface HeaderSectionProps {
   isFetchingNextAction?: boolean;
   liveWorkingHours?: LiveWorkingHours;
   isOvernightOutstationJourney?: boolean;
+  /** Far-stores hint shown above the outstation question (server). */
+  outstationHint?: OutstationHint | null;
+  /** Today's PJP, for "Mark as outstation" while it runs. */
+  pjpDocumentName?: string | null;
   /** Overnight trip open from an earlier day: show End PJP on Home. */
   canEndOpenTrip?: boolean;
   isEndingPjp?: boolean;
@@ -90,6 +99,8 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
   isFetchingNextAction,
   liveWorkingHours,
   isOvernightOutstationJourney,
+  outstationHint,
+  pjpDocumentName,
   canEndOpenTrip,
   isEndingPjp,
   onEndOpenTrip,
@@ -99,7 +110,8 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
   // doesn't collapse; the full loader is only for the very first load.
   const isRefreshingNextAction = !!isFetchingNextAction && !!pjpState;
   const [showWorkingHoursModal, setShowWorkingHoursModal] = React.useState(false);
-  const [isOvernight, setIsOvernight] = React.useState(false);
+  // Outstation answer at Start PJP: null until Yes or No is picked.
+  const [isOvernight, setIsOvernight] = React.useState<boolean | null>(null);
 
   // Sunday / holiday. The buttons follow allowed_actions only: on a day off
   // without approval the server leaves out CREATE_PJP / START_PJP, adds
@@ -287,22 +299,12 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                 <>
                   {can('START_PJP') && (
                     <View style={{ marginTop: 8 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(255,255,255,0.1)', padding: 12, borderRadius: 12, marginBottom: 8 }}>
-                        <View style={{ flex: 1, paddingRight: 10 }}>
-                          <Text style={{ color: '#fff', fontSize: 13, fontFamily: Fonts.medium }}>
-                            Outstation / Overnight Journey
-                          </Text>
-                          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 11, fontFamily: Fonts.regular, marginTop: 2 }}>
-                            Enable if this trip is Outstation / Overnight Journey
-                          </Text>
-                        </View>
-                        <Switch
-                          value={isOvernight}
-                          onValueChange={setIsOvernight}
-                          trackColor={{ false: 'rgba(255,255,255,0.3)', true: Colors.darkButton }}
-                          thumbColor="#fff"
-                        />
-                      </View>
+                      <OutstationQuestion
+                        value={isOvernight}
+                        onChange={setIsOvernight}
+                        hint={outstationHint}
+                        disabled={isStartingPjp}
+                      />
                       <TouchableOpacity
                         style={[
                           styles.checkinButton,
@@ -310,7 +312,13 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
                           { marginTop: 0 }
                         ]}
                         disabled={isStartingPjp}
-                        onPress={() => handleStartPjp(isOvernight)}>
+                        onPress={() => {
+                          if (isOvernight === null) {
+                            askOutstationFirst();
+                            return;
+                          }
+                          handleStartPjp(isOvernight);
+                        }}>
                         <Text style={styles.checkinButtonText}>
                           {isStartingPjp ? 'Starting PJP...' : 'Start PJP'}
                         </Text>
@@ -359,6 +367,10 @@ export const HeaderSection: React.FC<HeaderSectionProps> = ({
               {/* ── PJP_RUNNING_IDLE ── travelling, can check into a store ── */}
               {pjpState === 'PJP_RUNNING_IDLE' && (
                 <>
+                  {/* Started as "back home today" but staying out after all */}
+                  {!isOvernightOutstationJourney && !canEndOpenTrip && (
+                    <MarkOutstationButton pjp={pjpDocumentName ?? undefined} />
+                  )}
                   {can('START_STORE_CHECKIN') && (
                     <TouchableOpacity
                       style={[

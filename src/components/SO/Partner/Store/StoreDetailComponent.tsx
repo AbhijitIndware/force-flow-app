@@ -6,6 +6,7 @@ import {Fonts} from '../../../../constants';
 import {StoreDataById} from '../../../../types/baseType';
 import {Colors} from '../../../../utils/colors';
 import {imageBaseUrl} from '../../../../features/apiBaseUrl';
+import {StoreApprovalBadge, StoreApprovalNotice} from './StoreApprovalBadge';
 
 type Props = {
   store: StoreDataById;
@@ -83,8 +84,11 @@ const StoreDetailComponent = ({store, navigation}: Props) => {
         <View style={{flex: 1}}>
           <Text style={styles.storeName}>{store.store_name}</Text>
 
-          <View style={styles.statusBadge}>
-            <Text style={styles.statusText}>{store.status}</Text>
+          <View style={styles.badgeRow}>
+            <View style={styles.statusBadge}>
+              <Text style={styles.statusText}>{store.status}</Text>
+            </View>
+            <StoreApprovalBadge store={store} />
           </View>
         </View>
 
@@ -98,6 +102,14 @@ const StoreDetailComponent = ({store, navigation}: Props) => {
           <Icon name="edit" size={20} color={Colors.white} />
         </TouchableOpacity>
       </View>
+
+      {/* Waiting for the RSM, or rejected with the reason and Edit. */}
+      <StoreApprovalNotice
+        store={store}
+        onEdit={() =>
+          navigation.navigate('AddStoreScreen', {storeId: store?.name})
+        }
+      />
 
       <Section title="Basic Info" icon="store">
         <InfoRow label="Owner Name" value={store.store_owner_name} />
@@ -191,6 +203,13 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     marginBottom: 6,
     width: '95%',
+  },
+
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
   },
 
   statusBadge: {

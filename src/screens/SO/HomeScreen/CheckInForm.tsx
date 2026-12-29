@@ -1,3 +1,4 @@
+import {checkInStarted, startCheckoutWatch} from '../../../utils/checkoutWatch';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -265,7 +266,15 @@ const CheckInForm = ({ navigation }: Props) => {
           text1: getSafeServerMessage(res.message.message) ?? 'Success',
           position: 'top',
         });
+        // Auto check-out when the user leaves the outlet (rule from the reply).
+        const storeName = (pjpWorkflowData?.pjp_data?.stores ?? []).find(
+          s => s.store === pendingPayload.store,
+        )?.store_name;
         setConfirmModalVisible(false);
+        // On this screen, before leaving it: "Keep ForceFlow running" (at most once a day).
+        await checkInStarted(
+          await startCheckoutWatch(res, storeName ?? '', pendingPayload.current_location),
+        );
         setPendingPayload(null);
         setLocationVerified(false);
         navigation.replace('AddSaleScreen');
@@ -314,6 +323,8 @@ const CheckInForm = ({ navigation }: Props) => {
             ? 'Not a shop'
             : code === 'impossible_travel'
             ? 'Check-in not possible'
+            : code === 'store_not_approved'
+            ? 'Store not approved yet'
             : 'Check-in not done',
         message,
       };

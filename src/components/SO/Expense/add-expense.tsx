@@ -397,10 +397,12 @@ const AddExpenseComponent = ({
       : undefined;
 
   // ── Step 2: Add Row ──
-  // Resolves with `billUsed` when the form should stay open for another bill.
+  // Resolves with `saved` once the server has the row; `billUsed` when the
+  // form should stay open for another bill. Anything else (offline, timeout,
+  // server error) keeps the form open with what was typed.
   const handleAddLocalExpense = async (
     item: LocalExpenseItem,
-  ): Promise<{billUsed?: string} | void> => {
+  ): Promise<{billUsed?: string; saved?: boolean} | void> => {
     if (!claimId) {
       Toast.show({type: 'error', text1: 'Please create a draft first.'});
       return;
@@ -438,7 +440,10 @@ const AddExpenseComponent = ({
         rowRes?.message?.status === 'error' ||
         rowRes?.message?.success === false
       ) {
-        if (handleNotDraft(rowRes, 'This claim is no longer a draft.')) return;
+        if (handleNotDraft(rowRes, 'This claim is no longer a draft.')) {
+          setShowModal(false); // the claim is read-only now
+          return;
+        }
         const billUsed = billUsedMessage(rowRes);
         if (billUsed) {
           return {billUsed};
@@ -455,8 +460,12 @@ const AddExpenseComponent = ({
       const row_id = rowRes?.message?.data?.row_id;
       setExpenses(prev => [...prev, {...item, row_id}]);
       setTotal(prev => prev + item.amount);
+      return {saved: true};
     } catch (error: any) {
-      if (handleNotDraft(error, 'This claim is no longer a draft.')) return;
+      if (handleNotDraft(error, 'This claim is no longer a draft.')) {
+        setShowModal(false); // the claim is read-only now
+        return;
+      }
       const billUsed = billUsedMessage(error);
       if (billUsed) {
         return {billUsed};

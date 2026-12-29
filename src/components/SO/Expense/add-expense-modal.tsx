@@ -85,6 +85,12 @@ const AddExpenseModal = ({
         return;
       }
 
+      // Not saved (no network, timeout, server error: the parent has shown
+      // why): keep the form and its bill photo so the user can try again.
+      if (!result?.saved) {
+        return;
+      }
+
       // Toast.show({
       //   type: 'success',
       //   text1: 'Expense Added',

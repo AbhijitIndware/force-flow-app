@@ -1,14 +1,13 @@
 import React, {useEffect} from 'react';
-import {Platform, StatusBar, useColorScheme} from 'react-native';
+import {Linking, Platform, StatusBar, useColorScheme} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
 import {Provider} from 'react-redux';
 import {PersistGate} from 'redux-persist/integration/react';
-import {persistor, store} from './src/store/store';
+import {LEGACY_PERSIST_KEY, persistor, store} from './src/store/store';
 import MainNavigation, {
   FullScreenLoader,
 } from './src/screens/MainNavigation/MainNavigation';
-import Toast from 'react-native-toast-message';
-import {toastConfig} from './src/components/ui-lib/custom-toast';
+import {AppToast} from './src/components/ui-lib/custom-toast';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {PaperProvider} from 'react-native-paper';
 import DisclaimerModal from './DisclaimerModal';
@@ -31,17 +30,37 @@ import {
   requestFCMPermission,
   onFcmTokenRefresh,
 } from './src/utils/fcm';
-import {navigationRef, navigate} from './src/utils/navigationRef';
+import {
+  navigationRef,
+  navigate,
+  flushPendingNavigation,
+} from './src/utils/navigationRef';
+import {openStoreApprovalNotification} from './src/utils/storeApprovalNotification';
+import {openDistributorApprovalNotification} from './src/utils/distributorApprovalNotification';
 import {fcmApi} from './src/features/fcm/fccm-api';
 import {restoreSession} from './src/features/auth/auth';
 import {loadSecureSession} from './src/utils/secureStorage';
+import {loadDeviceId} from './src/utils/deviceId';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {baseApi} from './src/features/base/base-api';
+import {promoterBaseApi} from './src/features/base/promoter-base-api';
+import {flushCheckoutWatch, onAutoCheckedOut} from './src/utils/checkoutWatch';
+import {StillThereModal} from './src/components/ui/StillThereModal';
+import {
+  openCheckoutLink,
+  openCheckoutReminder,
+  openOutstationReminder,
+} from './src/utils/checkoutReminder';
 
 // Sunday / holiday work: a request or decision changes what Home allows
 // (get_pjp_next_action), so reload it and the day-off status.
 function refreshHolidayWork(data?: Record<string, any>) {
   if (data?.type === 'holiday_work' || data?.type === 'holiday_work_status') {
     store.dispatch(baseApi.util.invalidateTags(['HolidayWork', 'PJP']));
+  }
+  // Store approval: the RSM's count and the store's status change.
+  if (data?.type === 'store_approval') {
+    store.dispatch(baseApi.util.invalidateTags(['StoreApproval', 'Store']));
   }
 }
 
@@ -80,6 +99,18 @@ function handleNotificationPress(data: Record<string, any>) {
     case 'leave_application_status':
       navigate('LeaveScreen');
       break;
+    case 'store_approval':
+      openStoreApprovalNotification(data);
+      break;
+    case 'distributor_approval':
+      openDistributorApprovalNotification(data);
+      break;
+    case 'checkout_reminder':
+      openCheckoutReminder(data);
+      break;
+    case 'outstation_reminder':
+      openOutstationReminder(data);
+      break;
     default:
       navigate('NotificationListScreen');
   }
@@ -115,10 +146,37 @@ function App(): React.JSX.Element {
     // before the navigation tree mounts. authSlice is no longer persisted to
     // AsyncStorage, so this is the only cold-start source of truth.
     (async () => {
+      // Before any API call: every call carries this install's id (A11).
+      await loadDeviceId();
+      // Unencrypted state saved by older versions (A13): delete it.
+      AsyncStorage.removeItem(LEGACY_PERSIST_KEY).catch(() => {});
       const session = await loadSecureSession();
       store.dispatch(restoreSession(session));
       setSessionRestored(true);
+      if (session) {
+        // Auto check-out (7.5.0): send anything that waited for the network.
+        flushCheckoutWatch();
+        // Opened (from closed) by a tap on "Visit in progress": that check-out.
+        Linking.getInitialURL()
+          .then(url => openCheckoutLink(url))
+          .catch(() => {});
+      }
     })();
+
+    // The same tap while the app is in the background.
+    const linkSub = Linking.addEventListener('url', ({url}) => {
+      if (store.getState().persistedReducer.authSlice.api_credentials) {
+        openCheckoutLink(url);
+      }
+    });
+
+    // The phone checked someone out by itself: reload what shows the check-in.
+    const unsubscribeAutoCheckout = onAutoCheckedOut(() => {
+      store.dispatch(
+        baseApi.util.invalidateTags(['PJP', 'Activity', 'DirectAttendance', 'Attendance']),
+      );
+      store.dispatch(promoterBaseApi.util.invalidateTags(['Promoter']));
+    });
 
     // Handle notification tap when app was opened from a killed state
     getInitialNotification(firebaseMessaging).then(remoteMessage => {
@@ -175,6 +233,8 @@ function App(): React.JSX.Element {
     });
 
     return () => {
+      unsubscribeAutoCheckout();
+      linkSub.remove();
       unsubscribeOnOpened();
       unsubscribeOnMessage();
       unsubscribeNotifee();
@@ -197,7 +257,11 @@ function App(): React.JSX.Element {
                 />
                 <NavigationContainer
                   ref={navigationRef}
-                  onReady={() => BootSplash.hide({fade: true})}>
+                  onReady={() => {
+                    BootSplash.hide({fade: true});
+                    // A notification tapped while the app was closed.
+                    flushPendingNavigation();
+                  }}>
                   <StatusBar
                     barStyle={isDarkMode ? 'light-content' : 'dark-content'}
                   />
@@ -207,7 +271,9 @@ function App(): React.JSX.Element {
               </SafeAreaView>
             </PaperProvider>
             <InAppCameraHost />
-            <Toast config={toastConfig} />
+            {/* Auto check-out's "Still at <place>?" (7.5.0) */}
+            {sessionRestored ? <StillThereModal /> : null}
+            <AppToast />
           </SafeAreaProvider>
         </PersistGate>
       </Provider>

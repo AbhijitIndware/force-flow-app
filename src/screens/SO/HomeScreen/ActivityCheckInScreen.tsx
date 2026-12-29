@@ -1,4 +1,5 @@
 /* eslint-disable react-native/no-inline-styles */
+import {checkInStarted, startCheckoutWatch} from '../../../utils/checkoutWatch';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -219,7 +220,13 @@ const ActivityCheckInScreen = ({ navigation }: { navigation: NavigationProp }) =
             getSafeServerMessage(res.message.message) ??
             'Activity check-in successful!',
         });
+        // Auto check-out when the user leaves the place, unless the server
+        // says not for this activity (mode "none").
         setConfirmModalVisible(false);
+        // On this screen, before leaving it: "Keep ForceFlow running" (at most once a day).
+        await checkInStarted(
+          await startCheckoutWatch(res, locationName ?? '', currentLocation),
+        );
         navigation.goBack();
       } else if (!res?.message?.success) {
         showRefusal(res, 'Something went wrong');
