@@ -117,6 +117,17 @@ android {
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
+        // For the VAPT testers only: never publish this APK.
+        // Same as release, except: the root / Frida / debugger / emulator
+        // checks are off, and src/pentest/res/xml/network_security_config.xml
+        // also trusts user-installed CAs, so the testers' proxy (Burp etc.)
+        // can read HTTPS. Build: cd android && ./gradlew assemblePentest
+        pentest {
+            initWith release
+            matchingFallbacks = ['release']
+            versionNameSuffix "-pentest"
+            buildConfigField "boolean", "SECURITY_CHECKS", "false"
+        }
     }
 }
 
