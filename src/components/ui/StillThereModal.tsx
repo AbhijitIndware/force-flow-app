@@ -66,16 +66,24 @@ export const StillThereModal: React.FC = () => {
 
   const answer = async (stillHere: boolean) => {
     setBusy(true);
-    const done = await answerStillThere(question, stillHere);
+    const result = await answerStillThere(question, stillHere);
     setBusy(false);
-    setQuestion(null);
-    if (done) {
-      Toast.show(
-        stillHere
-          ? {type: 'success', text1: 'You stay checked in.'}
-          : {type: 'success', text1: `Checking you out from ${place}.`},
-      );
+    if (result === 'failed') {
+      // Never closed without a word: the question stays for another try.
+      Toast.show({
+        type: 'error',
+        text1: 'Your answer was not saved. Please tap it again.',
+      });
+      return;
     }
+    setQuestion(null);
+    Toast.show(
+      result === 'gone'
+        ? {type: 'info', text1: 'This question is already closed.'}
+        : stillHere
+        ? {type: 'success', text1: 'You stay checked in.'}
+        : {type: 'success', text1: `Checking you out from ${place}.`},
+    );
     refresh();
   };
 

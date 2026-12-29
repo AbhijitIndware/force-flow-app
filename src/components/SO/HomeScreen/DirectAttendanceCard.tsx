@@ -15,6 +15,7 @@ import { Size } from '../../../utils/fontSize';
 import { readCheckoutLocation } from '../../../utils/checkoutLocation';
 import { stopCheckoutWatch } from '../../../utils/checkoutWatch';
 import { useCheckoutReminder } from '../../../utils/checkoutReminder';
+import { useStopWatchWhenClosed } from '../../../hooks/useStopWatchWhenClosed';
 import ResultModal, { ResultInfo } from '../../ui/ResultModal';
 import {
   useDirectCheckOutMutation,
@@ -35,15 +36,25 @@ import {
 export const DirectAttendanceCard: React.FC<{ navigation: any }> = ({
   navigation,
 }) => {
-  const { data } = useGetDirectAttendanceStatusQuery(undefined, {
+  const statusQuery = useGetDirectAttendanceStatusQuery(undefined, {
     refetchOnMountOrArgChange: true,
     refetchOnFocus: true,
   });
+  const { data } = statusQuery;
   const [checkOut] = useDirectCheckOutMutation();
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [result, setResult] = useState<ResultInfo | null>(null);
 
   const status = data?.message?.data;
+
+  // Day closed on the server (night close, another phone, the office): stop
+  // the phone's watch, once the status has really loaded.
+  useStopWatchWhenClosed(
+    'rsm_day',
+    statusQuery,
+    !!status?.can_check_out ||
+      (!!status?.log?.check_in_time && !status?.log?.check_out_time),
+  );
 
   // A check-out reminder for the RSM day was tapped: offer the check-out if
   // still checked in (before the early return: hooks run on every render).

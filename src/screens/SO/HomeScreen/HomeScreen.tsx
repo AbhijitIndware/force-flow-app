@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {readCheckoutLocation} from '../../../utils/checkoutLocation';
 import {stopCheckoutWatch} from '../../../utils/checkoutWatch';
+import {useStopWatchWhenClosed} from '../../../hooks/useStopWatchWhenClosed';
 import {useCheckoutReminder} from '../../../utils/checkoutReminder';
 import {
   Alert,
@@ -219,11 +220,14 @@ const HomeScreen = ({navigation}: Props) => {
   );
 
   // ── Queries ──────────────────────────────────────────────────────────────────
+  const pjpWorkflowQuery = useGetPjpNextActionQuery(undefined, {
+    refetchOnFocus: true,
+  });
   const {
     data: pjpWorkflowData,
     isFetching: isPjpWorkflowLoading,
     refetch: refetchPjpWorkflow,
-  } = useGetPjpNextActionQuery(undefined, {refetchOnFocus: true});
+  } = pjpWorkflowQuery;
   console.log('🚀 ~ HomeScreen ~ pjpWorkflowData:', pjpWorkflowData);
 
   // Same cache entry as the Attendance card in the header; here only so
@@ -242,10 +246,11 @@ const HomeScreen = ({navigation}: Props) => {
     refetch: refetchLocationTracker,
   } = useGetLocationTrackerQuery(undefined, {refetchOnMountOrArgChange: true});
 
+  const activityStatusQuery = useGetActivityCheckInStatusQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
   const {data: activityStatusData, refetch: refetchActivityStatus} =
-    useGetActivityCheckInStatusQuery(undefined, {
-      refetchOnMountOrArgChange: true,
-    });
+    activityStatusQuery;
 
   // My team or My month: the same team check as the Sales screen.
   const {hasTeam, known: attendanceKnown} = useHasTeam();
@@ -360,6 +365,15 @@ const HomeScreen = ({navigation}: Props) => {
 
   const isActivityCheckedIn =
     activityStatusData?.message?.is_checked_in === true;
+
+  // Closed on the server (2-hour auto check-out, night close, another phone,
+  // the office): stop the phone's watch, once the status has really loaded.
+  useStopWatchWhenClosed(
+    'store_visit',
+    pjpWorkflowQuery,
+    pjpWorkflowData?.message?.data?.current_state === 'STORE_CHECKED_IN',
+  );
+  useStopWatchWhenClosed('activity', activityStatusQuery, isActivityCheckedIn);
   const isDisabled =
     isLocationTrackerFetching || !locationTrackerData?.message?.data?.enabled;
 
@@ -586,6 +600,10 @@ const HomeScreen = ({navigation}: Props) => {
       const res = await endPjp(payload).unwrap();
       const msg = getSafeServerMessage(res?.message?.message);
       if (isServerSuccess(res)) {
+        // End PJP closes any open visit or activity on the server: stop the
+        // phone's watch too, or it would ask "Still at <store>?" later.
+        stopCheckoutWatch('store_visit');
+        stopCheckoutWatch('activity');
         Toast.show({type: 'success', text1: '✅ PJP Ended', text2: msg ?? ''});
       } else {
         Toast.show({

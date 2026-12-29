@@ -26,6 +26,7 @@ import {
 import Toast from 'react-native-toast-message';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MinStoresWarningModal from './MinStoresWarningModal';
+import {stopCheckoutWatch} from '../../../../utils/checkoutWatch';
 import {
   OutstationQuestion,
   MarkOutstationButton,
@@ -212,6 +213,10 @@ const PjpDetailComponent = ({
       };
       const res = await endPjp(payload).unwrap();
       if (res?.message?.success === true) {
+        // End PJP closes any open visit or activity on the server: stop the
+        // phone's watch too, or it would ask "Still at <store>?" later.
+        stopCheckoutWatch('store_visit');
+        stopCheckoutWatch('activity');
         Toast.show({
           type: 'success',
           text1: '✅ PJP Completed',

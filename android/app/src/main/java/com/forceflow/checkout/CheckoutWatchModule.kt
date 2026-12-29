@@ -164,18 +164,30 @@ class CheckoutWatchModule(private val context: ReactApplicationContext) :
     promise.resolve(list)
   }
 
-  /** The popup's I'm still here (stillHere true) or Check out now. */
+  /**
+   * The popup's I'm still here (stillHere true) or Check out now. Resolves
+   * "done", "gone" (no such question is open any more) or "failed". Works when
+   * the phone has stopped the service: the saved question is answered and the
+   * service started again (the app is open, so Android allows it).
+   */
   @ReactMethod
   fun answer(kind: String, id: String, stillHere: Boolean, promise: Promise) {
-    val service = CheckoutWatchService.instance?.get()
-    if (service == null) {
-      promise.resolve(false)
-      return
-    }
     val action =
       if (stillHere) CheckoutWatchService.ACTION_STILL_HERE else CheckoutWatchService.ACTION_CHECK_OUT_NOW
     android.os.Handler(android.os.Looper.getMainLooper()).post {
-      promise.resolve(service.answer(action, kind, id))
+      try {
+        val reply: (CheckoutActions.Answer) -> Unit = { result ->
+          promise.resolve(if (result == CheckoutActions.Answer.DONE) "done" else "gone")
+        }
+        val service = CheckoutWatchService.instance?.get()
+        if (service != null) {
+          service.answer(action, kind, id, reply)
+        } else {
+          CheckoutActions.answer(context, action, kind, id, null, reply)
+        }
+      } catch (_: Exception) {
+        promise.resolve("failed")
+      }
     }
   }
 

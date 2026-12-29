@@ -4,6 +4,7 @@ import {Colors} from '../../../utils/colors';
 import {useGetStoresToApproveQuery} from '../../../features/base/base-api';
 import {ApprovalLinkCard} from './LateCheckinApprovalLink';
 import {STORES_TO_APPROVE_PAGE_SIZE} from '../../../screens/SO/HomeScreen/StoresToApproveScreen';
+import {useRefetchOnScreenFocus} from '../../../hooks/useRefetchOnScreenFocus';
 
 interface Props {
   navigation: any;
@@ -16,10 +17,11 @@ interface Props {
  */
 const StoreApprovalLink: React.FC<Props> = ({navigation}) => {
   // Same args as the list's first page, so both share one cache entry.
-  const {data} = useGetStoresToApproveQuery(
+  const {data, refetch} = useGetStoresToApproveQuery(
     {page: 1, page_size: STORES_TO_APPROVE_PAGE_SIZE, search: ''},
     {refetchOnFocus: true, refetchOnMountOrArgChange: true},
   );
+  useRefetchOnScreenFocus(refetch);
   const total = data?.message?.total ?? 0;
   if (total <= 0) return null;
   return (

@@ -1,4 +1,4 @@
-import { startCheckoutWatch } from '../../../utils/checkoutWatch';
+import {checkInStarted, startCheckoutWatch} from '../../../utils/checkoutWatch';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -270,8 +270,11 @@ const CheckInForm = ({ navigation }: Props) => {
         const storeName = (pjpWorkflowData?.pjp_data?.stores ?? []).find(
           s => s.store === pendingPayload.store,
         )?.store_name;
-        startCheckoutWatch(res, storeName ?? '', pendingPayload.current_location);
         setConfirmModalVisible(false);
+        // On this screen, before leaving it: "Keep ForceFlow running" (at most once a day).
+        await checkInStarted(
+          await startCheckoutWatch(res, storeName ?? '', pendingPayload.current_location),
+        );
         setPendingPayload(null);
         setLocationVerified(false);
         navigation.replace('AddSaleScreen');

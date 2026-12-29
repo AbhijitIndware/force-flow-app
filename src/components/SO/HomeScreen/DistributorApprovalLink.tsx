@@ -4,6 +4,7 @@ import {Colors} from '../../../utils/colors';
 import {useGetDistributorsToApproveQuery} from '../../../features/base/base-api';
 import {ApprovalLinkCard} from './LateCheckinApprovalLink';
 import {DISTRIBUTORS_TO_APPROVE_PAGE_SIZE} from '../../../screens/SO/HomeScreen/DistributorsToApproveScreen';
+import {useRefetchOnScreenFocus} from '../../../hooks/useRefetchOnScreenFocus';
 
 interface Props {
   navigation: any;
@@ -16,10 +17,11 @@ interface Props {
  */
 const DistributorApprovalLink: React.FC<Props> = ({navigation}) => {
   // Same args as the list's first page, so both share one cache entry.
-  const {data} = useGetDistributorsToApproveQuery(
+  const {data, refetch} = useGetDistributorsToApproveQuery(
     {page: 1, page_size: DISTRIBUTORS_TO_APPROVE_PAGE_SIZE, search: ''},
     {refetchOnFocus: true, refetchOnMountOrArgChange: true},
   );
+  useRefetchOnScreenFocus(refetch);
   const total = data?.message?.total ?? 0;
   if (total <= 0) {
     return null;

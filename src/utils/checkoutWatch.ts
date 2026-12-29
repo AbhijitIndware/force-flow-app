@@ -56,14 +56,15 @@ const Native = (Platform.OS === 'android'
       isIgnoringBatteryOptimizations: () => Promise<boolean>;
       requestIgnoreBatteryOptimizations: () => void;
       openQuestions: () => Promise<StillThereQuestion[]>;
-      answer: (kind: string, id: string, stillHere: boolean) => Promise<boolean>;
+      answer: (kind: string, id: string, stillHere: boolean) => Promise<StillThereResult>;
     }
   | undefined;
 
 export const AUTO_CHECKOUT_URL = `${apiBaseUrl}/method/salesforce_automation.mobile_app_apis.pjp_apis.auto_checkout.auto_check_out`;
 
 const KINDS: CheckoutKind[] = ['store_visit', 'activity', 'promoter_shift', 'rsm_day'];
-const BATTERY_ASKED_KEY = 'checkoutWatch.batteryAsked';
+// The day (YYYY-MM-DD, phone's date) "Keep ForceFlow running" was last asked.
+const BATTERY_ASKED_KEY = 'checkoutWatch.batteryAskedOn';
 const CLOSED_EVENT = 'CheckoutWatchClosed';
 
 /** The rule from a check-in reply (inside Frappe's `message`, next to `success`). */
@@ -98,24 +99,57 @@ export async function startCheckoutWatch(
   reply: any,
   label: string,
   centre?: string | null,
-): Promise<void> {
+): Promise<boolean> {
   const rule = ruleFrom(reply);
   if (!Native || !rule) {
-    return;
+    return false;
   }
   if (rule.mode === 'none') {
     Native.stop(rule.kind);
-    return;
+    return false;
   }
   try {
     configureCheckoutWatch();
-    const started = await Native.start(JSON.stringify(rule), label ?? '', centre ?? null);
-    if (started) {
-      await askOnceToRunInBackground();
-    }
+    // Before the start: a status loaded after this moment knows of the check-in.
+    startedAt[rule.kind] = Date.now();
+    // True when the phone now watches this check-in.
+    return await Native.start(JSON.stringify(rule), label ?? '', centre ?? null);
   } catch {
     // The check-in itself has gone through; the server closes it as before.
+    return false;
   }
+}
+
+/**
+ * The check-in screens, right after a check-in the phone now watches (and
+ * before leaving the screen): asks "Keep ForceFlow running" unless Allow was
+ * already given, at most once a day. Resolves when the person has answered.
+ */
+export async function checkInStarted(watching: boolean): Promise<void> {
+  if (watching) {
+    await askToKeepRunning();
+  }
+}
+
+/** When this app session started a watch of each kind (ms). */
+const startedAt: Partial<Record<CheckoutKind, number>> = {};
+
+/**
+ * A screen loaded the check-in status: if the server says the person is not
+ * checked in (closed by the server's auto check-out, the night close, another
+ * phone, the office), stop the phone's watch of that kind. Only for a status
+ * loaded after the watch started (`loadedAt`: the query's fulfilledTimeStamp),
+ * so a stale cached status right after a check-in never stops it.
+ */
+export function stopWatchIfClosed(
+  kind: CheckoutKind,
+  checkedIn: boolean,
+  loadedAt: number | undefined,
+) {
+  if (checkedIn || !loadedAt || loadedAt <= (startedAt[kind] ?? 0)) {
+    return;
+  }
+  Native?.stop(kind);
 }
 
 /** The user checked out themselves: stop watching that kind of check-in. */
@@ -167,45 +201,61 @@ export async function openStillThereQuestions(): Promise<StillThereQuestion[]> {
   }
 }
 
-/** I'm still here (true) or Check out now (false). False if it was no longer open. */
+/** done: applied (and sent or queued); gone: that question is no longer open; failed: try again. */
+export type StillThereResult = 'done' | 'gone' | 'failed';
+
+/** I'm still here (true) or Check out now (false). Works even when the phone has stopped the service. */
 export async function answerStillThere(
   question: Pick<StillThereQuestion, 'kind' | 'id'>,
   stillHere: boolean,
-): Promise<boolean> {
+): Promise<StillThereResult> {
   try {
-    return (await Native?.answer(question.kind, question.id, stillHere)) ?? false;
+    return (await Native?.answer(question.kind, question.id, stillHere)) ?? 'failed';
   } catch {
-    return false;
+    return 'failed';
   }
 }
 
+const today = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 /**
  * Battery savers (Xiaomi, Oppo, Vivo, Realme...) stop background services.
- * Asked once, the first time a check-in service starts.
+ * Allowed once: never asked again (Android then says it ignores the battery
+ * saver for the app). "Not now", or not allowed on Android's own screen:
+ * asked again at the first check-in of another day, never more often.
  */
-async function askOnceToRunInBackground() {
-  if (!Native) {
-    return;
-  }
-  try {
-    if (await Native.isIgnoringBatteryOptimizations()) {
-      return;
-    }
-    if (await AsyncStorage.getItem(BATTERY_ASKED_KEY)) {
-      return;
-    }
-    await AsyncStorage.setItem(BATTERY_ASKED_KEY, '1');
-  } catch {
-    return;
-  }
-  Alert.alert(
-    'Keep ForceFlow running',
-    'While you are checked in, ForceFlow checks you out when you leave. ' +
-      'Your phone may stop it to save battery. On the next screen, tap Allow ' +
-      'so the check-in keeps running.',
-    [
-      {text: 'Not now', style: 'cancel'},
-      {text: 'Continue', onPress: () => Native.requestIgnoreBatteryOptimizations()},
-    ],
-  );
+function askToKeepRunning(): Promise<void> {
+  return new Promise(resolve => {
+    (async () => {
+      if (!Native || (await Native.isIgnoringBatteryOptimizations())) {
+        return resolve();
+      }
+      const day = today();
+      if ((await AsyncStorage.getItem(BATTERY_ASKED_KEY)) === day) {
+        return resolve();
+      }
+      await AsyncStorage.setItem(BATTERY_ASKED_KEY, day);
+      Alert.alert(
+        'Keep ForceFlow running',
+        'While you are checked in, ForceFlow checks you out when you leave. ' +
+          'Your phone may stop it to save battery. On the next screen, tap Allow ' +
+          'so the check-in keeps running.',
+        [
+          {text: 'Not now', style: 'cancel', onPress: () => resolve()},
+          {
+            text: 'Continue',
+            onPress: () => {
+              Native.requestIgnoreBatteryOptimizations();
+              resolve();
+            },
+          },
+        ],
+        {cancelable: true, onDismiss: () => resolve()},
+      );
+    })().catch(() => resolve());
+  });
 }

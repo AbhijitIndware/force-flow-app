@@ -71,8 +71,14 @@ const Choice: React.FC<{
     activeOpacity={0.85}
     accessibilityRole="radio"
     accessibilityState={{selected, disabled}}>
-    <Ionicons name={icon} size={15} color={selected ? '#fff' : ACCENT} />
-    <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
+    <Ionicons name={icon} size={13} color={selected ? '#fff' : ACCENT} />
+    {/* Always the whole label on one line: smaller rather than cut off
+        (small phones, large phone font). */}
+    <Text
+      style={[styles.choiceText, selected && styles.choiceTextSelected]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.8}>
       {label}
     </Text>
   </TouchableOpacity>
@@ -168,15 +174,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 4,
     borderWidth: 1.5,
     borderColor: ACCENT,
     borderRadius: 10,
     paddingVertical: 10,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
   },
   choiceSelected: {backgroundColor: ACCENT},
-  choiceText: {color: ACCENT, fontSize: 12, fontWeight: '600'},
+  // flexShrink lets adjustsFontSizeToFit size the text to the button.
+  choiceText: {color: ACCENT, fontSize: 12, fontWeight: '600', flexShrink: 1},
   choiceTextSelected: {color: '#fff'},
   markButton: {
     flexDirection: 'row',

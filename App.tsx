@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {Platform, StatusBar, useColorScheme} from 'react-native';
+import {Linking, Platform, StatusBar, useColorScheme} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
 import {Provider} from 'react-redux';
 import {PersistGate} from 'redux-persist/integration/react';
@@ -47,6 +47,7 @@ import {promoterBaseApi} from './src/features/base/promoter-base-api';
 import {flushCheckoutWatch, onAutoCheckedOut} from './src/utils/checkoutWatch';
 import {StillThereModal} from './src/components/ui/StillThereModal';
 import {
+  openCheckoutLink,
   openCheckoutReminder,
   openOutstationReminder,
 } from './src/utils/checkoutReminder';
@@ -155,8 +156,19 @@ function App(): React.JSX.Element {
       if (session) {
         // Auto check-out (7.5.0): send anything that waited for the network.
         flushCheckoutWatch();
+        // Opened (from closed) by a tap on "Visit in progress": that check-out.
+        Linking.getInitialURL()
+          .then(url => openCheckoutLink(url))
+          .catch(() => {});
       }
     })();
+
+    // The same tap while the app is in the background.
+    const linkSub = Linking.addEventListener('url', ({url}) => {
+      if (store.getState().persistedReducer.authSlice.api_credentials) {
+        openCheckoutLink(url);
+      }
+    });
 
     // The phone checked someone out by itself: reload what shows the check-in.
     const unsubscribeAutoCheckout = onAutoCheckedOut(() => {
@@ -222,6 +234,7 @@ function App(): React.JSX.Element {
 
     return () => {
       unsubscribeAutoCheckout();
+      linkSub.remove();
       unsubscribeOnOpened();
       unsubscribeOnMessage();
       unsubscribeNotifee();

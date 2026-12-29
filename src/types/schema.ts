@@ -41,7 +41,9 @@ export const distributorSchema = Yup.object().shape({
   distributor_name: Yup.string()
     .required('Distributor name is required')
     .test('no-forbidden-chars', 'Distributor name cannot contain <, >, -, {, }, [, ], or control characters', forbiddenNameTest),
-  contact_person: Yup.string().matches(/^[0-9]{0,10}$/, 'Up to 10 digits only'),
+  // A person's name, free text as on the server. No format rule: the old
+  // form saved digits here, and an edit of such a distributor must still save.
+  contact_person: Yup.string().trim().max(140, 'Contact person is too long'),
   mobile: Yup.string()
     .required('Mobile number is required')
     .matches(/^[0-9]{10}$/, 'Enter a 10-digit mobile number'),

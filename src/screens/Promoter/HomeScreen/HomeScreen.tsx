@@ -1,5 +1,6 @@
 /* eslint-disable react-native/no-inline-styles */
 import {useCheckoutReminder} from '../../../utils/checkoutReminder';
+import {useStopWatchWhenClosed} from '../../../hooks/useStopWatchWhenClosed';
 import {
   ActivityIndicator,
   Dimensions,
@@ -150,12 +151,10 @@ const HomeScreen = ({navigation, route}: Props) => {
     refetchOnMountOrArgChange: true,
   });
 
-  const {data: statusData, isLoading: statusLoading} = usePromoterStatusQuery(
-    undefined,
-    {
-      refetchOnMountOrArgChange: true,
-    },
-  );
+  const statusQuery = usePromoterStatusQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
+  const {data: statusData, isLoading: statusLoading} = statusQuery;
 
   // Fetch the full employee profile by id so the greeting shows the latest
   // employee details even after a cold start (authSlice.employee is restored
@@ -185,6 +184,15 @@ const HomeScreen = ({navigation, route}: Props) => {
   const canCheckOut = isTL
     ? attendanceStatus?.actions?.can_check_out
     : attendance?.can_check_out;
+
+  // Shift closed on the server (shift end, another phone, the office): stop
+  // the phone's watch, once the status has really loaded. can_check_out is
+  // "an open shift log" for a Team Leader and a promoter alike.
+  useStopWatchWhenClosed(
+    'promoter_shift',
+    statusQuery,
+    statusData?.message?.data?.actions?.can_check_out === true,
+  );
 
   // A shift check-out reminder was tapped: open Check-out if still checked in.
   useCheckoutReminder(['promoter_shift'], !homeLoading && !statusLoading, () => {

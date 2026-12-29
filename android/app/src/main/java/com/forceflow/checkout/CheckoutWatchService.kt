@@ -12,7 +12,6 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.net.ConnectivityManager
 import android.net.Network
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -28,13 +27,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.tasks.CancellationTokenSource
-import org.json.JSONObject
 import java.lang.ref.WeakReference
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.UUID
-import java.util.concurrent.Executors
 
 /**
  * Auto check-out from the phone (app 7.5.0). Runs only while a check-in is
@@ -53,11 +46,13 @@ import java.util.concurrent.Executors
  * An auto check-out is sent at once, or kept (encrypted, CheckoutStore) and
  * sent when the network is back, with its original elapsed time. A manual
  * check-out stops the watch; when nothing is left the service stops.
+ *
+ * The question, the answers and the sending are in CheckoutActions, which
+ * also works when the phone has stopped this service.
  */
 class CheckoutWatchService : Service() {
   private lateinit var fused: FusedLocationProviderClient
   private val main = Handler(Looper.getMainLooper())
-  private val io = Executors.newSingleThreadExecutor()
   private var requestedIntervalMs = 0L
   private var flushing = false
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -88,7 +83,10 @@ class CheckoutWatchService : Service() {
     }
     when (intent?.action) {
       ACTION_AT_END -> atEnd()
-      ACTION_ANSWER_DUE -> answersDue()
+      ACTION_ANSWER_DUE -> {
+        CheckoutActions.answersDue(this)
+        sync()
+      }
       else -> sync()
     }
     return START_STICKY
@@ -104,7 +102,6 @@ class CheckoutWatchService : Service() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it)
       } catch (_: Exception) {}
     }
-    io.shutdown()
     super.onDestroy()
   }
 
@@ -124,6 +121,9 @@ class CheckoutWatchService : Service() {
     }
 
   // ── what to watch ─────────────────────────────────────────────────────────
+
+  /** Something changed in the saved state (an answer, a stop): follow it. */
+  fun refresh() = sync()
 
   /** Re-reads the open check-ins and sets up readings and alarms for them. */
   private fun sync() {
@@ -166,7 +166,10 @@ class CheckoutWatchService : Service() {
   }
 
   private val atEndCheck = Runnable { atEnd() }
-  private val answerCheck = Runnable { answersDue() }
+  private val answerCheck = Runnable {
+    CheckoutActions.answersDue(this)
+    sync()
+  }
 
   private fun requestReadings(intervalMs: Long) {
     val request =
@@ -206,95 +209,17 @@ class CheckoutWatchService : Service() {
           else -> Unit
         }
       }
-      left.forEach { (w, v) -> leave(s, w, v) }
+      left.forEach { (w, v) -> CheckoutActions.leave(s, w, v) }
     }
-    asked.forEach(::ask)
-    back.forEach(::withdrawQuestion)
-    left.forEach { (w, v) -> afterLeave(w, v) }
+    asked.forEach { CheckoutActions.ask(this, it) }
+    back.forEach { CheckoutActions.withdrawQuestion(this, it) }
+    left.forEach { (w, v) -> CheckoutActions.afterLeave(this, w, v) }
     if (asked.isNotEmpty() || back.isNotEmpty() || left.isNotEmpty()) sync()
   }
 
-  /** Inside CheckoutStore.update: the check-in is closed by the phone. */
-  private fun leave(s: CheckoutStore.State, w: Watch, v: Watch.Verdict.Leave) {
-    s.watches.remove(w)
-    s.queue.add(queueItem(w, ENDPOINT_CHECK_OUT, w.payload(Watch.REASON_LEFT, v.reading, v.distanceM, v.answer)))
-  }
-
-  private fun afterLeave(w: Watch, v: Watch.Verdict.Leave) {
-    cancelAlarm(this, w)
-    cancelAnswerAlarm(this, w)
-    notificationManager().cancel(questionId(w.kind, w.id))
-    onQuestion?.invoke(w.kind, w.id, w.label, 0, false)
-    // Told at once (the check-out may wait for the network), at the time of leaving.
-    leftNotice(w, v.reading)
-  }
-
-  // ── "Still at <place>?" ───────────────────────────────────────────────────
-
-  private fun ask(w: Watch) {
-    notificationManager().notify(questionId(w.kind, w.id), questionNotification(w))
-    onQuestion?.invoke(w.kind, w.id, w.label, w.answerMinutes, true)
-  }
-
-  private fun withdrawQuestion(w: Watch) {
-    cancelAnswerAlarm(this, w)
-    notificationManager().cancel(questionId(w.kind, w.id))
-    onQuestion?.invoke(w.kind, w.id, w.label, 0, false)
-  }
-
-  /** The answer time has passed for some questions: check those out. */
-  private fun answersDue() {
-    val now = SystemClock.elapsedRealtime()
-    val left = mutableListOf<Pair<Watch, Watch.Verdict.Leave>>()
-    CheckoutStore.update(this) { s ->
-      s.watches.toList().forEach { w -> w.answerDue(now)?.let { left.add(w to it) } }
-      left.forEach { (w, v) -> leave(s, w, v) }
-    }
-    left.forEach { (w, v) -> afterLeave(w, v) }
-    sync()
-  }
-
-  /** I'm still here / Check out now, from the notification or the app's popup. */
-  fun answer(action: String, kind: String, id: String): Boolean {
-    var found: Watch? = null
-    var leave: Watch.Verdict.Leave? = null
-    CheckoutStore.update(this) { s ->
-      val w = s.watches.firstOrNull { it.kind == kind && it.id == id && it.asking } ?: return@update
-      found = w
-      if (action == ACTION_CHECK_OUT_NOW) {
-        leave = w.checkOutNow()?.also { leave(s, w, it) }
-      } else {
-        w.stillHere()
-      }
-    }
-    val w = found ?: return false
-    val v = leave
-    if (v != null) {
-      afterLeave(w, v)
-      sync()
-      return true
-    }
-    withdrawQuestion(w)
-    // Kept on the check-in for HR, with where the phone was at the tap.
-    val tapped = SystemClock.elapsedRealtime()
-    readingForTap { reading ->
-      CheckoutStore.update(this) { s ->
-        s.queue.add(queueItem(w, ENDPOINT_STILL_HERE, w.stillHerePayload(tapped, reading)))
-      }
-      sync()
-    }
-    return true
-  }
-
-  /** The fix from the last reading interval, else one fresh fix (it may be none). */
-  private fun readingForTap(done: (Reading?) -> Unit) {
-    val last = lastReading
-    if (last != null && SystemClock.elapsedRealtime() - last.elapsedMs <= 2 * 60_000) {
-      done(last)
-      return
-    }
-    oneReading(done)
-  }
+  /** I'm still here / Check out now while the service runs (see CheckoutActions.answer). */
+  fun answer(action: String, kind: String, id: String, done: (CheckoutActions.Answer) -> Unit) =
+    CheckoutActions.answer(this, action, kind, id, lastReading, done)
 
   private var lastReading: Reading? = null
 
@@ -318,8 +243,8 @@ class CheckoutWatchService : Service() {
           // No reading at all: nothing to send; the server closes it at the end as before.
           if (reading != null) {
             s.queue.add(
-              queueItem(
-                open, ENDPOINT_CHECK_OUT,
+              CheckoutActions.queueItem(
+                open, CheckoutActions.ENDPOINT_CHECK_OUT,
                 open.payload(Watch.REASON_END, reading, open.distanceFromCentre(reading)),
               ),
             )
@@ -374,143 +299,24 @@ class CheckoutWatchService : Service() {
 
   // ── sending ───────────────────────────────────────────────────────────────
 
-  private fun queueItem(w: Watch, endpoint: String, payload: JSONObject): JSONObject =
-    JSONObject()
-      .put("qid", UUID.randomUUID().toString())
-      .put("endpoint", endpoint)
-      .put("payload", payload).put("label", w.label).put("kind", w.kind)
-
-  /** Sends what is waiting, oldest first. Stops at the first network error. */
+  /** Sends what is waiting (CheckoutActions.sendQueue); retries in 5 minutes on a network error. */
   private fun flush() {
     if (flushing) return
     flushing = true
     main.removeCallbacks(retryFlush)
-    io.execute {
-      var retryLater = false
-      while (true) {
-        val state = CheckoutStore.load(this)
-        val config = state.config ?: break
-        val item = state.queue.firstOrNull() ?: break
-        val qid = item.optString("qid")
-        val payload = item.getJSONObject("payload")
-        val stillHere = item.optString("endpoint") == ENDPOINT_STILL_HERE
-        val url = if (stillHere) stillHereUrl(config.url) else config.url
-        when (val result = CheckoutSender.send(config, url, payload)) {
-          is CheckoutSender.Result.Sent -> {
-            removeFromQueue(qid)
-            if (!stillHere) main.post { checkedOut(item, result.checkOutTime) }
-          }
-          is CheckoutSender.Result.Dropped -> {
-            removeFromQueue(qid)
-            // Checked out already (by the person, or the server): close it here too.
-            if (stillHere && result.code == "already_checked_out") {
-              main.post { closedElsewhere(payload.optString("kind"), payload.optString("checkin_id")) }
-            }
-          }
-          CheckoutSender.Result.Retry -> {
-            // Sent later from the queue (auto_check_out says so with queued).
-            if (!stillHere) {
-              CheckoutStore.update(this) { s ->
-                s.queue.firstOrNull { it.optString("qid") == qid }
-                  ?.getJSONObject("payload")?.put("queued", true)
-              }
-            }
-            retryLater = true
-            break
-          }
-        }
-      }
-      main.post {
-        flushing = false
-        val state = CheckoutStore.load(this)
-        when {
-          state.watches.isEmpty() && state.queue.isEmpty() -> stopWatching()
-          else -> {
-            notificationManager().notify(NOTIFICATION_ID, watchNotification(state))
-            if (retryLater) main.postDelayed(retryFlush, RETRY_MS)
-          }
+    CheckoutActions.sendInBackground(this) { result ->
+      flushing = false
+      if (instance?.get() !== this) return@sendInBackground
+      val state = CheckoutStore.load(this)
+      when {
+        state.watches.isEmpty() && state.queue.isEmpty() -> stopWatching()
+        else -> {
+          if (result.closedElsewhere.isNotEmpty()) sync()
+          notificationManager().notify(NOTIFICATION_ID, watchNotification(state))
+          if (result.retryLater) main.postDelayed(retryFlush, RETRY_MS)
         }
       }
     }
-  }
-
-  private fun removeFromQueue(qid: String) {
-    CheckoutStore.update(this) { s -> s.queue.removeAll { it.optString("qid") == qid } }
-  }
-
-  /** The server says it is already checked out: stop watching it. */
-  private fun closedElsewhere(kind: String, id: String) {
-    val removed = mutableListOf<Watch>()
-    CheckoutStore.update(this) { s ->
-      removed.addAll(s.watches.filter { it.kind == kind && it.id == id })
-      s.watches.removeAll(removed)
-    }
-    removed.forEach {
-      cancelAlarm(this, it)
-      withdrawQuestion(it)
-    }
-    onCheckedOut?.invoke(kind, id)
-    sync()
-  }
-
-  private fun checkedOut(item: JSONObject, time: String?) {
-    val payload = item.getJSONObject("payload")
-    // Left the place: already told when the phone decided (leftNotice).
-    if (payload.optString("reason") == Watch.REASON_END) {
-      val at = time?.take(5)?.let { " at $it" } ?: ""
-      notice(
-        noticeId(payload.optString("kind"), payload.optString("checkin_id")),
-        CHANNEL_DONE,
-        "Checked out automatically",
-        "Your day ended. You were checked out$at.",
-      )
-    }
-    onCheckedOut?.invoke(payload.optString("kind"), payload.optString("checkin_id"))
-  }
-
-  /** "You were checked out from <store> at <time>." The time is when the user went outside. */
-  private fun leftNotice(w: Watch, first: Reading) {
-    val at = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(first.timeMs))
-    val place = if (w.label.isNotEmpty()) " from ${w.label}" else ""
-    notice(
-      noticeId(w.kind, w.id),
-      if (w.loudBell) LoudBell.CHANNEL_ID else CHANNEL_DONE,
-      "Checked out automatically",
-      "You were checked out$place at $at.",
-    )
-  }
-
-  private fun notice(id: Int, channel: String, title: String, text: String) {
-    notificationManager().notify(
-      id,
-      NotificationCompat.Builder(this, channel)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(title)
-        .setContentText(text)
-        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setContentIntent(openAppIntent(this))
-        .setAutoCancel(true)
-        .build(),
-    )
-  }
-
-  private fun questionNotification(w: Watch): Notification {
-    val place = w.label.ifEmpty { if (w.kind == "activity") "the activity place" else "the store" }
-    val text =
-      "You seem to have left. If you don't answer in ${w.answerMinutes} minutes, you will be checked out."
-    return NotificationCompat.Builder(this, if (w.loudBell) LoudBell.CHANNEL_ID else CHANNEL_ASK)
-      .setSmallIcon(R.drawable.ic_notification)
-      .setContentTitle("Still at $place?")
-      .setContentText(text)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-      .setPriority(NotificationCompat.PRIORITY_HIGH)
-      .setCategory(NotificationCompat.CATEGORY_REMINDER)
-      .setContentIntent(openAppIntent(this))
-      .setAutoCancel(false)
-      .addAction(0, "I'm still here", answerIntent(this, ACTION_STILL_HERE, w))
-      .addAction(0, "Check out now", answerIntent(this, ACTION_CHECK_OUT_NOW, w))
-      .build()
   }
 
   private fun registerNetworkCallback() {
@@ -559,7 +365,11 @@ class CheckoutWatchService : Service() {
       .setContentTitle(title)
       .setContentText(text)
       .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-      .setContentIntent(openAppIntent(this))
+      // A tap opens the check-out of that check-in (only the app, while waiting to send).
+      .setContentIntent(
+        if (first != null) CheckoutActions.checkoutTapIntent(this, first)
+        else CheckoutActions.openAppIntent(this),
+      )
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setSilent(true)
@@ -568,29 +378,17 @@ class CheckoutWatchService : Service() {
       .build()
   }
 
-  private fun Location.toReading() =
-    Reading(
-      latitude,
-      longitude,
-      if (hasAccuracy()) accuracy else Float.MAX_VALUE,
-      elapsedRealtimeNanos / 1_000_000,
-      time,
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) isMock else @Suppress("DEPRECATION") isFromMockProvider,
-    )
-
   companion object {
     const val ACTION_SYNC = "com.forceflow.checkout.SYNC"
     const val ACTION_AT_END = "com.forceflow.checkout.AT_END"
-    private const val CHANNEL_WATCH = "checkout_watch"
-    private const val CHANNEL_DONE = "checkout_done"
-    private const val CHANNEL_ASK = "checkout_ask"
+    private const val CHANNEL_WATCH = CheckoutActions.CHANNEL_WATCH
+    private const val CHANNEL_DONE = CheckoutActions.CHANNEL_DONE
+    private const val CHANNEL_ASK = CheckoutActions.CHANNEL_ASK
     const val ACTION_ANSWER_DUE = "com.forceflow.checkout.ANSWER_DUE"
     const val ACTION_STILL_HERE = "com.forceflow.checkout.STILL_HERE"
     const val ACTION_CHECK_OUT_NOW = "com.forceflow.checkout.CHECK_OUT_NOW"
     const val EXTRA_KIND = "kind"
     const val EXTRA_ID = "id"
-    private const val ENDPOINT_CHECK_OUT = "auto_check_out"
-    private const val ENDPOINT_STILL_HERE = "still_here"
     private const val NOTIFICATION_ID = 47_110
     private const val RETRY_MS = 5 * 60_000L
 
@@ -608,11 +406,7 @@ class CheckoutWatchService : Service() {
 
     /** The still_here method next to auto_check_out (same module on the server). */
     fun stillHereUrl(checkOutUrl: String): String =
-      checkOutUrl.substringBeforeLast('.') + "." + ENDPOINT_STILL_HERE
-
-    private fun questionId(kind: String, id: String) = (kind + id + "ask").hashCode()
-
-    private fun noticeId(kind: String, id: String) = (kind + id).hashCode()
+      checkOutUrl.substringBeforeLast('.') + "." + CheckoutActions.ENDPOINT_STILL_HERE
 
     fun bootCount(context: Context): Int =
       Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
@@ -650,18 +444,6 @@ class CheckoutWatchService : Service() {
       LoudBell.createChannel(context)
     }
 
-    /** I'm still here / Check out now on the question: handled by the running service. */
-    private fun answerIntent(context: Context, action: String, w: Watch): PendingIntent =
-      PendingIntent.getBroadcast(
-        context,
-        (w.kind + w.id + action).hashCode(),
-        Intent(context, CheckoutAlarmReceiver::class.java)
-          .setAction(action)
-          .putExtra(EXTRA_KIND, w.kind)
-          .putExtra(EXTRA_ID, w.id),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-
     private fun answerAlarmIntent(context: Context, w: Watch, flags: Int): PendingIntent? =
       PendingIntent.getBroadcast(
         context,
@@ -681,13 +463,6 @@ class CheckoutWatchService : Service() {
       val pi = answerAlarmIntent(context, w, PendingIntent.FLAG_NO_CREATE) ?: return
       context.getSystemService(AlarmManager::class.java).cancel(pi)
       pi.cancel()
-    }
-
-    private fun openAppIntent(context: Context): PendingIntent? {
-      val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
-      return PendingIntent.getActivity(
-        context, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
     }
 
     private fun alarmIntent(context: Context, w: Watch, flags: Int): PendingIntent? =

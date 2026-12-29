@@ -42,6 +42,34 @@ export function openCheckoutReminder(data?: Record<string, any>) {
   DeviceEventEmitter.emit(TAP_EVENT);
 }
 
+const KINDS: CheckoutKind[] = ['store_visit', 'activity', 'promoter_shift', 'rsm_day'];
+
+/**
+ * The ongoing notice ("Visit in progress at <store>") was tapped: the native
+ * service opens the app with forceflow-checkout://open?kind=..&id=.. .
+ * Opens that check-out, as a reminder tap does. False for any other link.
+ */
+export function openCheckoutLink(url?: string | null): boolean {
+  const match = /^forceflow-checkout:\/\/open\?(.*)$/.exec(url ?? '');
+  if (!match) {
+    return false;
+  }
+  const params: Record<string, string> = {};
+  match[1].split('&').forEach(pair => {
+    const [k, v = ''] = pair.split('=');
+    try {
+      params[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+    } catch {
+      // A broken part: ignored.
+    }
+  });
+  if (!KINDS.includes(params.kind as CheckoutKind)) {
+    return false;
+  }
+  openCheckoutReminder({kind: params.kind, id: params.id});
+  return true;
+}
+
 export function openOutstationReminder(data?: Record<string, any>) {
   store.dispatch(baseApi.util.invalidateTags(['PJP']));
   if (data?.pjp) {
